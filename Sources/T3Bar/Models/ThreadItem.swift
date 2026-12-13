@@ -7,18 +7,82 @@ enum ThreadStatus: String, Sendable, Equatable, Hashable {
     case failed
 }
 
+struct SubagentItem: Identifiable, Sendable, Equatable {
+    let id: String
+    let parentThreadId: String
+    let childThreadId: String?
+    let title: String
+    let modelName: String?
+    let status: ThreadStatus
+    let pendingRequestKind: String?
+    let startedAt: Date?
+    let updatedAt: Date
+
+    var shortModelLabel: String? {
+        ThreadItem.formatShortModelLabel(modelName)
+    }
+
+    var attentionHint: String? {
+        guard status == .needsInput else { return nil }
+        switch pendingRequestKind {
+        case "approval", "command_approval", "tool_approval":
+            return "Approval needed"
+        case "user_input", "question":
+            return "Waiting for input"
+        default:
+            return "Needs input"
+        }
+    }
+
+    func elapsedText(referenceDate: Date = Date()) -> String {
+        ThreadItem.formatElapsed(since: startedAt ?? updatedAt, referenceDate: referenceDate)
+    }
+}
+
 struct ThreadItem: Identifiable, Sendable, Equatable {
     let id: String
     let title: String
     let projectTitle: String?
     let modelName: String?
     let status: ThreadStatus
+    let isParentRunActive: Bool
     let isUnread: Bool
     let pendingRequestCount: Int
     let pendingRequestKind: String?
     let startedAt: Date?
     let completedAt: Date?
     let updatedAt: Date
+    let activeSubagents: [SubagentItem]
+
+    init(
+        id: String,
+        title: String,
+        projectTitle: String?,
+        modelName: String?,
+        status: ThreadStatus,
+        isParentRunActive: Bool = false,
+        isUnread: Bool,
+        pendingRequestCount: Int,
+        pendingRequestKind: String?,
+        startedAt: Date?,
+        completedAt: Date?,
+        updatedAt: Date,
+        activeSubagents: [SubagentItem] = []
+    ) {
+        self.id = id
+        self.title = title
+        self.projectTitle = projectTitle
+        self.modelName = modelName
+        self.status = status
+        self.isParentRunActive = isParentRunActive
+        self.isUnread = isUnread
+        self.pendingRequestCount = pendingRequestCount
+        self.pendingRequestKind = pendingRequestKind
+        self.startedAt = startedAt
+        self.completedAt = completedAt
+        self.updatedAt = updatedAt
+        self.activeSubagents = activeSubagents
+    }
 
     var displayProject: String {
         guard let projectTitle, !projectTitle.isEmpty, projectTitle != "No project" else {
@@ -28,6 +92,16 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
     }
 
     var shortModelLabel: String? {
+        Self.formatShortModelLabel(modelName)
+    }
+
+    var subagentSummaryLabel: String? {
+        let count = activeSubagents.count
+        guard count > 0 else { return nil }
+        return count == 1 ? "1 subagent" : "\(count) subagents"
+    }
+
+    static func formatShortModelLabel(_ modelName: String?) -> String? {
         guard let raw = modelName?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
@@ -45,7 +119,8 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
 
     var attentionHint: String? {
         guard status == .needsInput else { return nil }
-        switch pendingRequestKind {
+        let kind = pendingRequestKind ?? activeSubagents.first(where: { $0.status == .needsInput })?.pendingRequestKind
+        switch kind {
         case "approval", "command_approval", "tool_approval":
             return "Approval needed"
         case "user_input", "question":
@@ -55,8 +130,7 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
         }
     }
 
-    func elapsedText(referenceDate: Date = Date()) -> String {
-        let base = startedAt ?? updatedAt
+    static func formatElapsed(since base: Date, referenceDate: Date = Date()) -> String {
         let seconds = max(0, Int(referenceDate.timeIntervalSince(base)))
         if seconds < 60 {
             return "\(seconds)s"
@@ -69,6 +143,18 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
         let hours = minutes / 60
         let remMin = minutes % 60
         return "\(hours)h \(remMin)m"
+    }
+
+    func elapsedText(referenceDate: Date = Date()) -> String {
+        let base: Date
+        if isParentRunActive, let startedAt {
+            base = startedAt
+        } else if let earliestSub = activeSubagents.compactMap(\.startedAt).min() {
+            base = earliestSub
+        } else {
+            base = startedAt ?? updatedAt
+        }
+        return Self.formatElapsed(since: base, referenceDate: referenceDate)
     }
 
     func relativeTimeText(referenceDate: Date = Date()) -> String {
@@ -159,16 +245,30 @@ extension ThreadItem {
         [
             ThreadItem(
                 id: "thr-1",
-                title: "Refactor Stripe webhook retry queue",
-                projectTitle: "billing-api",
-                modelName: "claude-opus-5-5",
+                title: "Listing and Inventory Deletion States",
+                projectTitle: "offload-monorepo",
+                modelName: "gemini-4-neon",
                 status: .working,
+                isParentRunActive: false,
                 isUnread: false,
                 pendingRequestCount: 0,
                 pendingRequestKind: nil,
-                startedAt: now.addingTimeInterval(-104),
-                completedAt: nil,
-                updatedAt: now.addingTimeInterval(-2)
+                startedAt: now.addingTimeInterval(-380),
+                completedAt: now.addingTimeInterval(-360),
+                updatedAt: now.addingTimeInterval(-2),
+                activeSubagents: [
+                    SubagentItem(
+                        id: "sub-1",
+                        parentThreadId: "thr-1",
+                        childThreadId: "thread:delegated-task:sub-1",
+                        title: "Build Reusable ConfirmationSheet",
+                        modelName: "claude-fable-5-2",
+                        status: .working,
+                        pendingRequestKind: nil,
+                        startedAt: now.addingTimeInterval(-104),
+                        updatedAt: now.addingTimeInterval(-1)
+                    )
+                ]
             ),
             ThreadItem(
                 id: "thr-2",
@@ -176,6 +276,7 @@ extension ThreadItem {
                 projectTitle: "web-app",
                 modelName: "gpt-6.3-codex",
                 status: .working,
+                isParentRunActive: true,
                 isUnread: false,
                 pendingRequestCount: 0,
                 pendingRequestKind: nil,
@@ -220,6 +321,7 @@ extension ThreadItem {
                 projectTitle: "core-db",
                 modelName: "claude-opus-5-5",
                 status: .needsInput,
+                isParentRunActive: true,
                 isUnread: true,
                 pendingRequestCount: 1,
                 pendingRequestKind: "approval",
@@ -233,6 +335,7 @@ extension ThreadItem {
                 projectTitle: "billing-api",
                 modelName: "claude-opus-5-5",
                 status: .working,
+                isParentRunActive: true,
                 isUnread: false,
                 pendingRequestCount: 0,
                 pendingRequestKind: nil,

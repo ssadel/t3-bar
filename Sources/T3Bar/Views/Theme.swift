@@ -71,10 +71,22 @@ enum Palette {
     })
 }
 
+private struct IsSnapshotKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var isSnapshot: Bool {
+        get { self[IsSnapshotKey.self] }
+        set { self[IsSnapshotKey.self] = newValue }
+    }
+}
+
 enum PopoverMetrics {
     static let width: CGFloat = 348
-    static let maxListHeight: CGFloat = 330
+    static let height: CGFloat = 410
     static let rowHeight: CGFloat = 46
+    static let subagentRowHeight: CGFloat = 32
     static let sectionHeaderHeight: CGFloat = 24
     static let sectionGap: CGFloat = 4
     static let listPadding: CGFloat = 6

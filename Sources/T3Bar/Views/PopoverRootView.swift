@@ -11,7 +11,9 @@ struct PopoverRootView: View {
                 mainView
             }
         }
-        .frame(width: PopoverMetrics.width)
+        // Fixed dimensions prevent macOS MenuBarExtra(.window) from leaving
+        // oversized empty margins or collapsing when switching tabs/states.
+        .frame(width: PopoverMetrics.width, height: PopoverMetrics.height)
     }
 
     private var showsFilter: Bool {
@@ -28,6 +30,7 @@ struct PopoverRootView: View {
             }
             Hairline()
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Hairline()
             footer
         }
@@ -58,8 +61,10 @@ struct PopoverRootView: View {
     private var content: some View {
         if !monitor.isRunning {
             OfflineStateView { monitor.openT3CodeApp() }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if sections.isEmpty {
             EmptyListView(filter: monitor.filter)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             threadList
         }
@@ -74,21 +79,8 @@ struct PopoverRootView: View {
         .filter { !$0.threads.isEmpty }
     }
 
-    private func listHeight(for sections: [ThreadSection]) -> CGFloat {
-        let rows = sections.reduce(0) { $0 + $1.threads.count }
-        let gaps = CGFloat(max(0, sections.count - 1)) * PopoverMetrics.sectionGap
-        return PopoverMetrics.listPadding * 2
-            + CGFloat(sections.count) * PopoverMetrics.sectionHeaderHeight
-            + CGFloat(rows) * PopoverMetrics.rowHeight
-            + gaps
-    }
-
     private var threadList: some View {
-        let sections = sections
-        let contentHeight = listHeight(for: sections)
-        let overflows = contentHeight > PopoverMetrics.maxListHeight
-
-        return ScrollView(.vertical) {
+        ScrollView(.vertical) {
             VStack(spacing: 0) {
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     if index > 0 {
@@ -103,14 +95,23 @@ struct PopoverRootView: View {
                         ) {
                             monitor.openThread(thread)
                         }
+
+                        if !thread.activeSubagents.isEmpty {
+                            VStack(spacing: 1) {
+                                ForEach(thread.activeSubagents) { subagent in
+                                    SubagentRowView(subagent: subagent, now: monitor.now) {
+                                        monitor.openSubagent(subagent)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 3)
+                        }
                     }
                 }
             }
             .padding(PopoverMetrics.listPadding)
         }
-        .scrollIndicators(overflows ? .automatic : .never)
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(contentHeight, PopoverMetrics.maxListHeight))
     }
 
     private var footer: some View {
@@ -242,8 +243,6 @@ private struct OfflineStateView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .padding(.top, 2)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
     }
 }
 
@@ -253,21 +252,19 @@ private struct EmptyListView: View {
     private var message: String {
         switch filter {
         case .all: "No threads yet"
-        case .active: "Nothing running"
+        case .active: "Nothing running right now"
         case .done: "No finished threads"
         }
     }
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: "tray")
-                .font(.system(size: 18, weight: .regular))
+            Image(systemName: filter == .active ? "checkmark.circle" : "tray")
+                .font(.system(size: 20, weight: .regular))
                 .foregroundStyle(.tertiary)
             Text(message)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
     }
 }

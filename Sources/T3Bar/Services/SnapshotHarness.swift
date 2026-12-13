@@ -12,6 +12,8 @@ enum SnapshotHarness {
 
         let scenarios: [(String, T3StateMonitor, NSAppearance.Name)] = [
             ("popover-working-dark", .preview(isRunning: true, threads: ThreadItem.previewWorking(now: fixedNow), now: fixedNow), .darkAqua),
+            ("popover-active-filter-dark", .preview(isRunning: true, threads: ThreadItem.previewWorking(now: fixedNow), filter: .active, now: fixedNow), .darkAqua),
+            ("popover-empty-active-dark", .preview(isRunning: true, threads: ThreadItem.previewIdle(now: fixedNow), filter: .active, now: fixedNow), .darkAqua),
             ("popover-needs-input-dark", .preview(isRunning: true, threads: ThreadItem.previewNeedsInput(now: fixedNow), now: fixedNow), .darkAqua),
             ("popover-done-dark", .preview(isRunning: true, threads: ThreadItem.previewDone(now: fixedNow), now: fixedNow), .darkAqua),
             ("popover-idle-dark", .preview(isRunning: true, threads: ThreadItem.previewIdle(now: fixedNow), now: fixedNow), .darkAqua),
@@ -44,7 +46,11 @@ enum SnapshotHarness {
         to fileURL: URL
     ) {
         let appearance = NSAppearance(named: appearanceName)
-        let hosting = NSHostingView(rootView: view.environment(\.colorScheme, appearanceName == .darkAqua ? .dark : .light))
+        let hosting = NSHostingView(
+            rootView: view
+                .environment(\.colorScheme, appearanceName == .darkAqua ? .dark : .light)
+                .environment(\.isSnapshot, true)
+        )
         hosting.appearance = appearance
 
         let fitting = hosting.fittingSize

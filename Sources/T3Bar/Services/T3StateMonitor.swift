@@ -176,7 +176,7 @@ final class T3StateMonitor: ObservableObject {
 
     private func updateLiveClockTimer() {
         guard !isPreviewInstance else { return }
-        let hasWorking = threads.contains { $0.status == .working }
+        let hasWorking = threads.contains { $0.status == .working || !$0.activeSubagents.isEmpty }
         if isPopoverVisible && hasWorking {
             if liveClockTimer == nil {
                 liveClockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -198,10 +198,17 @@ final class T3StateMonitor: ObservableObject {
             locallySeenCompletedAt[thread.id] = thread.completedAt ?? thread.updatedAt
             objectWillChange.send()
         }
+        openThreadById(thread.id)
+    }
 
+    func openSubagent(_ subagent: SubagentItem) {
+        openThreadById(subagent.childThreadId ?? subagent.parentThreadId)
+    }
+
+    private func openThreadById(_ threadId: String) {
         if let envId = environmentId,
            let encodedEnv = envId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-           let encodedThread = thread.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+           let encodedThread = threadId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
            let url = URL(string: "t3code://threads/\(encodedEnv)/\(encodedThread)") {
             NSWorkspace.shared.open(url)
             activateT3CodeApp()

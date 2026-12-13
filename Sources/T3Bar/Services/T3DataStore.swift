@@ -18,6 +18,18 @@ struct T3DataStore: Sendable {
         "com.t3tools.t3code.dev"
     ]
 
+    private static let formatterLock = NSLock()
+    private static let fractionalISOFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let standardISOFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
     init(userdataURL: URL = T3DataStore.defaultUserdataURL) {
         self.userdataURL = userdataURL
     }
@@ -37,18 +49,6 @@ struct T3DataStore: Sendable {
     var environmentIdURL: URL {
         userdataURL.appendingPathComponent("environment-id")
     }
-
-    private static let formatterLock = NSLock()
-    private static let fractionalISOFormatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f
-    }()
-    private static let standardISOFormatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
 
     /// Cheap metadata fingerprint (`stat` only, no SQLite open) used to skip redundant reads.
     func dataFingerprint() -> String {
@@ -131,6 +131,10 @@ struct T3DataStore: Sendable {
         sqlite3_busy_timeout(db, 250)
         sqlite3_exec(db, "PRAGMA cache_size = -1024; PRAGMA mmap_size = 0;", nil, nil, nil)
 
+        // 1. Read active subagents (both app-owned delegated tasks and provider-native subagents)
+        let subagentsByParent = readActiveSubagents(db: db)
+
+        // 2. Read top-level threads, promoting any thread that has active subagents or pending requests
         let sql = """
         SELECT
             t.thread_id,
@@ -141,9 +145,17 @@ struct T3DataStore: Sendable {
             json_extract(t.payload_json, '$.lastVisitedAt') AS last_visited_at,
             json_extract(t.payload_json, '$.settledAt') AS settled_at,
             (
+                SELECT r.requested_at
+                FROM orchestration_v2_projection_runs r
+                WHERE r.thread_id = t.thread_id AND r.status = 'running'
+                ORDER BY r.ordinal DESC
+                LIMIT 1
+            ) AS active_run_started_at,
+            (
                 SELECT r.status
                 FROM orchestration_v2_projection_runs r
                 WHERE r.thread_id = t.thread_id
+                  AND r.status NOT IN ('cancelled', 'queued', 'rolled_back')
                 ORDER BY r.ordinal DESC
                 LIMIT 1
             ) AS latest_run_status,
@@ -151,6 +163,7 @@ struct T3DataStore: Sendable {
                 SELECT r.requested_at
                 FROM orchestration_v2_projection_runs r
                 WHERE r.thread_id = t.thread_id
+                  AND r.status NOT IN ('cancelled', 'queued', 'rolled_back')
                 ORDER BY r.ordinal DESC
                 LIMIT 1
             ) AS latest_run_started_at,
@@ -158,6 +171,7 @@ struct T3DataStore: Sendable {
                 SELECT r.completed_at
                 FROM orchestration_v2_projection_runs r
                 WHERE r.thread_id = t.thread_id
+                  AND r.status NOT IN ('cancelled', 'queued', 'rolled_back')
                 ORDER BY r.ordinal DESC
                 LIMIT 1
             ) AS latest_run_completed_at,
@@ -172,7 +186,12 @@ struct T3DataStore: Sendable {
                 WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL
                 ORDER BY rq.created_at DESC
                 LIMIT 1
-            ) AS pending_req_kind
+            ) AS pending_req_kind,
+            (
+                SELECT COUNT(*)
+                FROM orchestration_v2_projection_subagents s
+                WHERE s.thread_id = t.thread_id AND s.status IN ('running', 'starting', 'in_progress')
+            ) AS active_subagent_count
         FROM orchestration_v2_projection_threads t
         LEFT JOIN projection_projects p ON p.project_id = t.project_id
         WHERE t.deleted_at IS NULL
@@ -181,7 +200,8 @@ struct T3DataStore: Sendable {
         ORDER BY
             CASE
                 WHEN (SELECT COUNT(*) FROM orchestration_v2_projection_runtime_requests rq WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL) > 0 THEN 0
-                WHEN (SELECT r.status FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id ORDER BY r.ordinal DESC LIMIT 1) = 'running' THEN 1
+                WHEN EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id AND r.status = 'running') THEN 1
+                WHEN (SELECT COUNT(*) FROM orchestration_v2_projection_subagents s WHERE s.thread_id = t.thread_id AND s.status IN ('running', 'starting', 'in_progress')) > 0 THEN 1
                 ELSE 2
             END ASC,
             t.updated_at DESC
@@ -208,21 +228,26 @@ struct T3DataStore: Sendable {
             let modelName = Self.columnText(stmt, 4)
             let lastVisitedAt = Self.columnText(stmt, 5).flatMap(Self.parseISO8601)
             let settledAt = Self.columnText(stmt, 6).flatMap(Self.parseISO8601)
-            let runStatus = Self.columnText(stmt, 7)
-            let startedAt = Self.columnText(stmt, 8).flatMap(Self.parseISO8601)
-            let completedAt = Self.columnText(stmt, 9).flatMap(Self.parseISO8601)
-            let pendingCount = Int(sqlite3_column_int(stmt, 10))
-            let pendingKind = Self.columnText(stmt, 11)
+            let activeRunStartedAt = Self.columnText(stmt, 7).flatMap(Self.parseISO8601)
+            let runStatus = Self.columnText(stmt, 8)
+            let startedAt = activeRunStartedAt ?? Self.columnText(stmt, 9).flatMap(Self.parseISO8601)
+            let completedAt = Self.columnText(stmt, 10).flatMap(Self.parseISO8601)
+            let pendingCount = Int(sqlite3_column_int(stmt, 11))
+            let pendingKind = Self.columnText(stmt, 12)
+            let activeSubagents = subagentsByParent[id] ?? []
 
-            // Skip threads that have never run anything yet and aren't waiting on input
-            if runStatus == nil && pendingCount == 0 {
+            if activeRunStartedAt == nil && runStatus == nil && pendingCount == 0 && activeSubagents.isEmpty {
                 continue
             }
 
+            let isParentRunActive = (activeRunStartedAt != nil) || (runStatus == "running")
+            let anySubagentNeedsInput = activeSubagents.contains { $0.status == .needsInput }
+            let anySubagentWorking = activeSubagents.contains { $0.status == .working }
+
             let status: ThreadStatus
-            if pendingCount > 0 {
+            if pendingCount > 0 || anySubagentNeedsInput {
                 status = .needsInput
-            } else if runStatus == "running" {
+            } else if isParentRunActive || anySubagentWorking {
                 status = .working
             } else if runStatus == "failed" {
                 status = .failed
@@ -238,7 +263,6 @@ struct T3DataStore: Sendable {
                     isUnread = false
                 } else if let completedAt {
                     if let lastVisitedAt {
-                        // Allow 1-second grace for simultaneous visit/complete writes
                         isUnread = completedAt.timeIntervalSince(lastVisitedAt) > 1.0
                     } else {
                         isUnread = true
@@ -257,17 +281,183 @@ struct T3DataStore: Sendable {
                     projectTitle: projectTitle,
                     modelName: modelName,
                     status: status,
+                    isParentRunActive: isParentRunActive,
                     isUnread: isUnread,
-                    pendingRequestCount: pendingCount,
+                    pendingRequestCount: pendingCount + activeSubagents.filter { $0.status == .needsInput }.count,
                     pendingRequestKind: pendingKind,
                     startedAt: startedAt,
                     completedAt: completedAt,
-                    updatedAt: updatedAt
+                    updatedAt: updatedAt,
+                    activeSubagents: activeSubagents
                 )
             )
         }
 
+        // Re-sort in Swift so needsInput (including via subagent) always precedes working, then recent
+        items.sort { lhs, rhs in
+            let lr = Self.sortRank(lhs.status)
+            let rr = Self.sortRank(rhs.status)
+            if lr != rr { return lr < rr }
+            return lhs.updatedAt > rhs.updatedAt
+        }
+
         return items
+    }
+
+    private func readActiveSubagents(db: OpaquePointer) -> [String: [SubagentItem]] {
+        var result: [String: [SubagentItem]] = [:]
+        var seenChildIds: Set<String> = []
+
+        // A. Read active rows from orchestration_v2_projection_subagents
+        let subSql = """
+        SELECT
+            s.subagent_id,
+            s.thread_id,
+            s.child_thread_id,
+            s.status,
+            s.started_at,
+            s.updated_at,
+            COALESCE(
+                json_extract(s.payload_json, '$.title'),
+                (SELECT ct.title FROM orchestration_v2_projection_threads ct WHERE ct.thread_id = s.child_thread_id LIMIT 1)
+            ) AS title,
+            COALESCE(
+                json_extract(s.payload_json, '$.modelSelection.model'),
+                json_extract(s.payload_json, '$.model'),
+                (SELECT json_extract(ct.payload_json, '$.modelSelection.model') FROM orchestration_v2_projection_threads ct WHERE ct.thread_id = s.child_thread_id LIMIT 1)
+            ) AS model_name,
+            CASE
+                WHEN s.child_thread_id IS NOT NULL THEN (
+                    SELECT COUNT(*)
+                    FROM orchestration_v2_projection_runtime_requests rq
+                    WHERE rq.thread_id = s.child_thread_id AND rq.resolved_at IS NULL
+                )
+                ELSE 0
+            END AS pending_req_count,
+            CASE
+                WHEN s.child_thread_id IS NOT NULL THEN (
+                    SELECT rq.kind
+                    FROM orchestration_v2_projection_runtime_requests rq
+                    WHERE rq.thread_id = s.child_thread_id AND rq.resolved_at IS NULL
+                    ORDER BY rq.created_at DESC
+                    LIMIT 1
+                )
+                ELSE NULL
+            END AS pending_req_kind
+        FROM orchestration_v2_projection_subagents s
+        WHERE s.status IN ('running', 'starting', 'in_progress')
+           OR (
+               s.child_thread_id IS NOT NULL
+               AND (SELECT COUNT(*) FROM orchestration_v2_projection_runtime_requests rq WHERE rq.thread_id = s.child_thread_id AND rq.resolved_at IS NULL) > 0
+           )
+        ORDER BY s.started_at ASC;
+        """
+
+        var stmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, subSql, -1, &stmt, nil) == SQLITE_OK, let stmt {
+            defer { sqlite3_finalize(stmt) }
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                guard let id = Self.columnText(stmt, 0),
+                      let parentId = Self.columnText(stmt, 1) else { continue }
+                let childThreadId = Self.columnText(stmt, 2)
+                let startedAt = Self.columnText(stmt, 4).flatMap(Self.parseISO8601)
+                let updatedAt = Self.columnText(stmt, 5).flatMap(Self.parseISO8601) ?? Date()
+                let rawTitle = Self.columnText(stmt, 6)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let title = (rawTitle?.isEmpty == false) ? rawTitle! : "Subagent"
+                let modelName = Self.columnText(stmt, 7)
+                let pendingCount = Int(sqlite3_column_int(stmt, 8))
+                let pendingKind = Self.columnText(stmt, 9)
+
+                let status: ThreadStatus = pendingCount > 0 ? .needsInput : .working
+                if let childThreadId {
+                    seenChildIds.insert(childThreadId)
+                }
+                result[parentId, default: []].append(
+                    SubagentItem(
+                        id: id,
+                        parentThreadId: parentId,
+                        childThreadId: childThreadId,
+                        title: title,
+                        modelName: modelName,
+                        status: status,
+                        pendingRequestKind: pendingKind,
+                        startedAt: startedAt,
+                        updatedAt: updatedAt
+                    )
+                )
+            }
+        }
+
+        // B. Catch any running child threads in orchestration_v2_projection_runs not yet reflected in subagents table
+        let childRunSql = """
+        SELECT
+            t.thread_id,
+            json_extract(t.payload_json, '$.lineage.parentThreadId') AS parent_id,
+            t.title,
+            json_extract(t.payload_json, '$.modelSelection.model') AS model_name,
+            r.requested_at,
+            t.updated_at,
+            (
+                SELECT COUNT(*)
+                FROM orchestration_v2_projection_runtime_requests rq
+                WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL
+            ) AS pending_req_count,
+            (
+                SELECT rq.kind
+                FROM orchestration_v2_projection_runtime_requests rq
+                WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL
+                ORDER BY rq.created_at DESC
+                LIMIT 1
+            ) AS pending_req_kind
+        FROM orchestration_v2_projection_runs r
+        JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+        WHERE r.status = 'running'
+          AND t.deleted_at IS NULL
+          AND t.archived_at IS NULL
+          AND json_extract(t.payload_json, '$.lineage.parentThreadId') IS NOT NULL;
+        """
+
+        var childStmt: OpaquePointer?
+        if sqlite3_prepare_v2(db, childRunSql, -1, &childStmt, nil) == SQLITE_OK, let childStmt {
+            defer { sqlite3_finalize(childStmt) }
+            while sqlite3_step(childStmt) == SQLITE_ROW {
+                guard let childId = Self.columnText(childStmt, 0),
+                      !seenChildIds.contains(childId),
+                      let parentId = Self.columnText(childStmt, 1) else { continue }
+                let rawTitle = Self.columnText(childStmt, 2)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let title = (rawTitle?.isEmpty == false) ? rawTitle! : "Subagent"
+                let modelName = Self.columnText(childStmt, 3)
+                let startedAt = Self.columnText(childStmt, 4).flatMap(Self.parseISO8601)
+                let updatedAt = Self.columnText(childStmt, 5).flatMap(Self.parseISO8601) ?? Date()
+                let pendingCount = Int(sqlite3_column_int(childStmt, 6))
+                let pendingKind = Self.columnText(childStmt, 7)
+
+                seenChildIds.insert(childId)
+                result[parentId, default: []].append(
+                    SubagentItem(
+                        id: childId,
+                        parentThreadId: parentId,
+                        childThreadId: childId,
+                        title: title,
+                        modelName: modelName,
+                        status: pendingCount > 0 ? .needsInput : .working,
+                        pendingRequestKind: pendingKind,
+                        startedAt: startedAt,
+                        updatedAt: updatedAt
+                    )
+                )
+            }
+        }
+
+        return result
+    }
+
+    private static func sortRank(_ status: ThreadStatus) -> Int {
+        switch status {
+        case .needsInput: 0
+        case .working: 1
+        case .failed, .done: 2
+        }
     }
 
     private static func columnText(_ stmt: OpaquePointer, _ index: Int32) -> String? {

@@ -39,9 +39,42 @@ final class T3DataStoreTests: XCTestCase {
         XCTAssertEqual(agg, .needsInput(count: 1))
     }
 
+    func testParentWithActiveSubagentUsesSubagentElapsedTimeWhenParentIdle() {
+        let now = Date()
+        let sub = SubagentItem(
+            id: "sub-1",
+            parentThreadId: "parent-1",
+            childThreadId: "child-1",
+            title: "Build UI",
+            modelName: "claude-fable-5-2",
+            status: .working,
+            pendingRequestKind: nil,
+            startedAt: now.addingTimeInterval(-95),
+            updatedAt: now
+        )
+        let parent = ThreadItem(
+            id: "parent-1",
+            title: "Main Thread",
+            projectTitle: "app",
+            modelName: "gemini-4-neon",
+            status: .working,
+            isParentRunActive: false,
+            isUnread: false,
+            pendingRequestCount: 0,
+            pendingRequestKind: nil,
+            startedAt: now.addingTimeInterval(-600),
+            completedAt: now.addingTimeInterval(-500),
+            updatedAt: now,
+            activeSubagents: [sub]
+        )
+        XCTAssertEqual(parent.elapsedText(referenceDate: now), "1m 35s")
+        XCTAssertEqual(parent.subagentSummaryLabel, "1 subagent")
+        XCTAssertEqual(sub.shortModelLabel, "Fable")
+    }
+
     func testReadOnlySnapshotAgainstLocalDatabaseDoesNotCrash() {
         let store = T3DataStore()
-        let snap = store.loadSnapshot(maxThreads: 5)
-        XCTAssertLessThanOrEqual(snap.threads.count, 5)
+        let snap = store.loadSnapshot(maxThreads: 10)
+        XCTAssertLessThanOrEqual(snap.threads.count, 10)
     }
 }

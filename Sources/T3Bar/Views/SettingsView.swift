@@ -24,8 +24,10 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 iconStyleSection
                 generalSection
+                Spacer(minLength: 0)
             }
             .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Hairline()
             footer
         }
