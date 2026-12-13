@@ -53,6 +53,8 @@ final class T3StateMonitor: ObservableObject {
     private var hasCompletedInitialLoad = false
     private var isPopoverVisible = false
     private let isPreviewInstance: Bool
+    private var lastFingerprint: String?
+    private var lastRefreshCompletedAt: Date = .distantPast
 
     init(store: T3DataStore = T3DataStore(), startMonitoring: Bool = true) {
         self.store = store
@@ -275,11 +277,20 @@ final class T3StateMonitor: ObservableObject {
 
     // MARK: - Event-Driven Watching (Ultra-Lean)
 
-    func refreshNow() {
+    func refreshNow(force: Bool = true) {
         let store = self.store
+        let previousFingerprint = self.lastFingerprint
+        let previousRunning = self.isRunning
         ioQueue.async { [weak self] in
+            let fp = store.dataFingerprint()
+            let running = store.checkRunningQuick()
+            if !force, fp == previousFingerprint, running == previousRunning {
+                return
+            }
             let snapshot = store.loadSnapshot()
             Task { @MainActor [weak self] in
+                self?.lastFingerprint = fp
+                self?.lastRefreshCompletedAt = Date()
                 self?.applySnapshot(snapshot)
             }
         }
@@ -287,13 +298,16 @@ final class T3StateMonitor: ObservableObject {
 
     private func scheduleDebouncedRefresh() {
         debounceWorkItem?.cancel()
+        let elapsed = Date().timeIntervalSince(lastRefreshCompletedAt)
+        // Coalesce burst WAL writes during streaming so we query at most ~1x/sec
+        let delay = elapsed < 1.0 ? max(0.45, 1.1 - elapsed) : 0.45
         let work = DispatchWorkItem { [weak self] in
             Task { @MainActor in
-                self?.refreshNow()
+                self?.refreshNow(force: false)
             }
         }
         debounceWorkItem = work
-        ioQueue.asyncAfter(deadline: .now() + 0.35, execute: work)
+        ioQueue.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func applySnapshot(_ snapshot: T3Snapshot) {
@@ -372,10 +386,12 @@ final class T3StateMonitor: ObservableObject {
         )
         source.setEventHandler { [weak self] in
             Task { @MainActor in
+                // Only act on directory changes when WAL watcher isn't attached yet
+                // (avoids waking up on unrelated log/attachment writes in ~/.t3/userdata)
                 if self?.walSource == nil {
                     self?.attachWALWatcher()
+                    self?.scheduleDebouncedRefresh()
                 }
-                self?.scheduleDebouncedRefresh()
             }
         }
         source.setCancelHandler {
@@ -421,7 +437,7 @@ final class T3StateMonitor: ObservableObject {
         timer.schedule(deadline: .now() + 15, repeating: 15, leeway: .seconds(3))
         timer.setEventHandler { [weak self] in
             Task { @MainActor in
-                self?.refreshNow()
+                self?.refreshNow(force: false)
             }
         }
         timer.resume()

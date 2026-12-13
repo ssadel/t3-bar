@@ -17,14 +17,16 @@ enum SnapshotHarness {
             ("popover-idle-dark", .preview(isRunning: true, threads: ThreadItem.previewIdle(now: fixedNow), now: fixedNow), .darkAqua),
             ("popover-offline-dark", .preview(isRunning: false, threads: [], now: fixedNow), .darkAqua),
             ("popover-settings-dark", .preview(isRunning: true, threads: ThreadItem.previewWorking(now: fixedNow), showingSettings: true, now: fixedNow), .darkAqua),
-            ("popover-working-light", .preview(isRunning: true, threads: ThreadItem.previewWorking(now: fixedNow), now: fixedNow), .aqua)
+            ("popover-working-light", .preview(isRunning: true, threads: ThreadItem.previewWorking(now: fixedNow), now: fixedNow), .aqua),
+            ("popover-needs-input-light", .preview(isRunning: true, threads: ThreadItem.previewNeedsInput(now: fixedNow), now: fixedNow), .aqua),
+            ("popover-settings-light", .preview(isRunning: true, threads: ThreadItem.previewWorking(now: fixedNow), showingSettings: true, now: fixedNow), .aqua)
         ]
 
         for (name, monitor, appearance) in scenarios {
             let framed = PopoverSnapshotStage(appearanceName: appearance) {
                 PopoverRootView(monitor: monitor)
             }
-            renderView(framed, width: 380, appearanceName: appearance, to: outputDir.appendingPathComponent("\(name).png"))
+            renderView(framed, width: 396, appearanceName: appearance, to: outputDir.appendingPathComponent("\(name).png"))
         }
 
         // Also render a contact sheet of all menu bar icon states (both dark & light macOS menu bars)

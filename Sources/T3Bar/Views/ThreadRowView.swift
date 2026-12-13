@@ -21,24 +21,28 @@ struct ThreadRowView: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 ThreadStatusIndicator(status: thread.status, isUnread: isUnread, now: now)
-                    .frame(width: 16)
+                    .frame(width: 16, height: 16)
+                    .padding(.top, 1)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(thread.title)
-                        .font(.system(size: 13, weight: isEmphasized ? .medium : .regular))
-                        .foregroundStyle(isEmphasized ? .primary : .secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(thread.title)
+                            .font(.system(size: 13, weight: isEmphasized ? .medium : .regular))
+                            .foregroundStyle(isEmphasized ? .primary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+
+                        Spacer(minLength: 4)
+
+                        trailingTime
+                    }
                     metadata
                 }
-
-                Spacer(minLength: 8)
-
-                trailingTime
             }
             .padding(.horizontal, 8)
+            .padding(.vertical, 6)
             .frame(height: PopoverMetrics.rowHeight)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)

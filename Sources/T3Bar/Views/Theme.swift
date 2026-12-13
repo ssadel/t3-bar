@@ -72,10 +72,10 @@ enum Palette {
 }
 
 enum PopoverMetrics {
-    static let width: CGFloat = 332
+    static let width: CGFloat = 348
     static let maxListHeight: CGFloat = 330
     static let rowHeight: CGFloat = 46
-    static let sectionHeaderHeight: CGFloat = 26
+    static let sectionHeaderHeight: CGFloat = 24
     static let sectionGap: CGFloat = 4
     static let listPadding: CGFloat = 6
 }

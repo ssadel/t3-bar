@@ -38,6 +38,34 @@ struct T3DataStore: Sendable {
         userdataURL.appendingPathComponent("environment-id")
     }
 
+    private static let formatterLock = NSLock()
+    private static let fractionalISOFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let standardISOFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    /// Cheap metadata fingerprint (`stat` only, no SQLite open) used to skip redundant reads.
+    func dataFingerprint() -> String {
+        let fm = FileManager.default
+        let parts = [databaseURL, walURL, runtimeURL].map { url -> String in
+            guard let attrs = try? fm.attributesOfItem(atPath: url.path) else { return "-" }
+            let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+            let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(size):\(Int64(mtime * 1000))"
+        }
+        return parts.joined(separator: "|")
+    }
+
+    func checkRunningQuick() -> Bool {
+        checkT3Running(runtime: readServerRuntime())
+    }
+
     func loadSnapshot(maxThreads: Int = 24) -> T3Snapshot {
         let envId = readEnvironmentId()
         let runtime = readServerRuntime()
@@ -101,6 +129,7 @@ struct T3DataStore: Sendable {
         defer { sqlite3_close(db) }
 
         sqlite3_busy_timeout(db, 250)
+        sqlite3_exec(db, "PRAGMA cache_size = -1024; PRAGMA mmap_size = 0;", nil, nil, nil)
 
         let sql = """
         SELECT
@@ -250,13 +279,11 @@ struct T3DataStore: Sendable {
     }
 
     static func parseISO8601(_ string: String) -> Date? {
-        let withFractional = ISO8601DateFormatter()
-        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFractional.date(from: string) {
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let date = fractionalISOFormatter.date(from: string) {
             return date
         }
-        let standard = ISO8601DateFormatter()
-        standard.formatOptions = [.withInternetDateTime]
-        return standard.date(from: string)
+        return standardISOFormatter.date(from: string)
     }
 }

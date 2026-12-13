@@ -15,8 +15,8 @@ enum MenuBarIconRenderer {
     private static let canvasHeight: CGFloat = 16
     private static let glyphWidth: CGFloat = 17
     private static let badgedGlyphWidth: CGFloat = 19
-    private static let countGap: CGFloat = 3.5
-    private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+    private static let countGap: CGFloat = 2.5
+    private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
 
     static func image(for state: AggregateState, style: MenuBarIconStyle) -> NSImage {
         let badge = state.tone?.nsColor
@@ -87,7 +87,7 @@ enum MenuBarIconRenderer {
     }
 
     private static func drawCount(_ text: String, ink: NSColor, originX: CGFloat) {
-        let baseline = canvasHeight / 2 + countFont.capHeight / 2
+        let baseline = canvasHeight / 2 + countFont.capHeight / 2 - 0.5
         let origin = NSPoint(x: originX, y: baseline - countFont.ascender)
         (text as NSString).draw(at: origin, withAttributes: [.font: countFont, .foregroundColor: ink])
     }

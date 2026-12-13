@@ -24,7 +24,7 @@ struct PopoverRootView: View {
             if showsFilter {
                 ThreadFilterBar(selection: $monitor.filter)
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 10)
+                    .padding(.bottom, 8)
             }
             Hairline()
             content
@@ -194,15 +194,15 @@ private struct ThreadFilterBar: View {
                     selection = filter
                 } label: {
                     Text(filter.rawValue)
-                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                        .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? .primary : .secondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 22)
+                        .frame(height: 20)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                                     .fill(Palette.raised)
-                                    .shadow(color: .black.opacity(0.1), radius: 1, y: 0.5)
+                                    .shadow(color: .black.opacity(0.08), radius: 1, y: 0.5)
                             }
                         }
                         .contentShape(Rectangle())

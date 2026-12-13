@@ -152,7 +152,7 @@ private struct IconStyleTile: View {
                     .frame(height: 28)
                     .background(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(0.06))
+                            .fill(Color.primary.opacity(0.055))
                     )
                 Text(style.label)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
@@ -161,12 +161,12 @@ private struct IconStyleTile: View {
             .padding(8)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.06 : 0.035))
+                    .fill(isSelected ? Color.accentColor.opacity(0.09) : Color.primary.opacity(isHovered ? 0.06 : 0.03))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(
-                        isSelected ? Color.accentColor : Palette.hairline,
+                        isSelected ? Color.accentColor.opacity(0.85) : Palette.hairline,
                         lineWidth: isSelected ? 1.5 : 1
                     )
             )
