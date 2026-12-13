@@ -11,10 +11,15 @@ INSTALL_TO_APPS="${1:-}"
 
 cd "${ROOT_DIR}"
 
-echo "Building ${APP_NAME} (release)..."
-swift build -c release
+SWIFT_BIN="/usr/bin/swift"
+if [[ ! -x "${SWIFT_BIN}" ]]; then
+  SWIFT_BIN="swift"
+fi
 
-BIN_PATH="$(swift build -c release --show-bin-path)/${APP_NAME}"
+echo "Building ${APP_NAME} (release)..."
+"${SWIFT_BIN}" build -c release
+
+BIN_PATH="$("${SWIFT_BIN}" build -c release --show-bin-path)/${APP_NAME}"
 if [[ ! -f "${BIN_PATH}" ]]; then
   echo "Error: compiled binary not found at ${BIN_PATH}" >&2
   exit 1
