@@ -217,15 +217,6 @@ final class T3StateMonitor: ObservableObject {
         }
     }
 
-    func openNewThread() {
-        if let url = URL(string: "t3code://new") {
-            NSWorkspace.shared.open(url)
-            activateT3CodeApp()
-        } else {
-            openT3CodeApp()
-        }
-    }
-
     func openT3CodeApp() {
         if activateT3CodeApp() { return }
 
@@ -241,8 +232,10 @@ final class T3StateMonitor: ObservableObject {
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: config)
             return
         }
-        if let url = URL(string: "t3code://new") {
-            NSWorkspace.shared.open(url)
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.t3tools.t3code") {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config)
         }
     }
 

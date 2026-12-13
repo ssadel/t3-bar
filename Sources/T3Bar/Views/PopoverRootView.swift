@@ -42,11 +42,6 @@ struct PopoverRootView: View {
                 .font(.system(size: 13, weight: .semibold))
             StatusPill(state: monitor.aggregateState)
             Spacer(minLength: 8)
-            if monitor.isRunning {
-                IconButton(systemName: "plus", help: "New Thread") {
-                    monitor.openNewThread()
-                }
-            }
             IconButton(systemName: "gearshape", help: "Settings") {
                 monitor.isShowingSettings = true
             }

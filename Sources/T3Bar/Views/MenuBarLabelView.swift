@@ -12,11 +12,13 @@ struct MenuBarLabelView: View {
 }
 
 enum MenuBarIconRenderer {
-    private static let canvasHeight: CGFloat = 16
-    private static let glyphWidth: CGFloat = 17
-    private static let badgedGlyphWidth: CGFloat = 19
+    private static let canvasHeight: CGFloat = 17
+    private static let badgeRect = NSRect(x: 0.75, y: 1.75, width: 16.5, height: 14.0)
+    private static let glyphWidth: CGFloat = 18
+    private static let badgedGlyphWidth: CGFloat = 20.5
     private static let countGap: CGFloat = 2.5
     private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
+    private static let monogramFont = NSFont.systemFont(ofSize: 9.25, weight: .heavy)
 
     static func image(for state: AggregateState, style: MenuBarIconStyle) -> NSImage {
         let badge = state.tone?.nsColor
@@ -35,9 +37,9 @@ enum MenuBarIconRenderer {
             } else {
                 ink = NSAppearance.currentDrawing().isDark ? .white : .black
             }
-            drawGlyph(ink: ink)
+            drawT3Badge(ink: ink)
             if let badge {
-                drawBadge(color: badge)
+                drawStatusDot(color: badge)
             }
             if let countText {
                 drawCount(countText, ink: ink, originX: leadingWidth + countGap)
@@ -50,40 +52,42 @@ enum MenuBarIconRenderer {
         return image
     }
 
-    private static func drawGlyph(ink: NSColor) {
-        ink.setStroke()
+    /// Draws a miniature version of the T3 Code squircle icon with a crisp "T3" knockout.
+    private static func drawT3Badge(ink: NSColor) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
 
-        let frame = NSBezierPath(
-            roundedRect: NSRect(x: 1.75, y: 2.25, width: 13.5, height: 11.5),
-            xRadius: 3.25,
-            yRadius: 3.25
-        )
-        frame.lineWidth = 1.5
-        frame.stroke()
+        ink.setFill()
+        let squircle = NSBezierPath(roundedRect: badgeRect, xRadius: 3.75, yRadius: 3.75)
+        squircle.fill()
 
-        let prompt = NSBezierPath()
-        prompt.move(to: NSPoint(x: 4.75, y: 5.75))
-        prompt.line(to: NSPoint(x: 7.25, y: 8))
-        prompt.line(to: NSPoint(x: 4.75, y: 10.25))
-        prompt.move(to: NSPoint(x: 9, y: 10.25))
-        prompt.line(to: NSPoint(x: 12, y: 10.25))
-        prompt.lineWidth = 1.5
-        prompt.lineCapStyle = .round
-        prompt.lineJoinStyle = .round
-        prompt.stroke()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: monogramFont,
+            .foregroundColor: NSColor.black,
+            .kern: -0.45
+        ]
+        let label = "T3" as NSString
+        let size = label.size(withAttributes: attrs)
+        let x = badgeRect.midX - size.width / 2 - 0.15
+        let baseline = badgeRect.midY + monogramFont.capHeight / 2 + 0.15
+        let y = baseline - monogramFont.ascender
+
+        context.saveGState()
+        context.setBlendMode(.destinationOut)
+        label.draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+        context.restoreGState()
     }
 
-    private static func drawBadge(color: NSColor) {
-        let center = NSPoint(x: 15.5, y: 3.5)
+    private static func drawStatusDot(color: NSColor) {
+        let center = NSPoint(x: 17.0, y: 3.0)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
 
         context.saveGState()
         context.setBlendMode(.clear)
-        context.fillEllipse(in: circle(center: center, radius: 4.75))
+        context.fillEllipse(in: circle(center: center, radius: 3.9))
         context.restoreGState()
 
         color.setFill()
-        NSBezierPath(ovalIn: circle(center: center, radius: 3.25)).fill()
+        NSBezierPath(ovalIn: circle(center: center, radius: 2.75)).fill()
     }
 
     private static func drawCount(_ text: String, ink: NSColor, originX: CGFloat) {
