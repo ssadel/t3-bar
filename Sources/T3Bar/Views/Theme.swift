@@ -84,11 +84,9 @@ extension EnvironmentValues {
 
 enum PopoverMetrics {
     static let width: CGFloat = 348
-    static let height: CGFloat = 410
+    static let height: CGFloat = 384
     static let rowHeight: CGFloat = 46
-    static let subagentRowHeight: CGFloat = 32
-    static let sectionHeaderHeight: CGFloat = 24
-    static let sectionGap: CGFloat = 4
+    static let subagentRowHeight: CGFloat = 28
     static let listPadding: CGFloat = 6
 }
 

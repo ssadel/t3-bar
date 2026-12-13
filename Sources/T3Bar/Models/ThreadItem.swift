@@ -202,14 +202,6 @@ enum AggregateState: Equatable, Sendable {
     }
 }
 
-enum ThreadFilter: String, CaseIterable, Identifiable {
-    case all = "All"
-    case active = "Active"
-    case done = "Done"
-
-    var id: String { rawValue }
-}
-
 enum MenuBarIconStyle: String, CaseIterable, Identifiable, Codable {
     case glyphAndCount
     case glyphAndDot

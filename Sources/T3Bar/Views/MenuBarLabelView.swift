@@ -17,7 +17,7 @@ enum MenuBarIconRenderer {
     private static let glyphWidth: CGFloat = 18
     private static let badgedGlyphWidth: CGFloat = 20.5
     private static let countGap: CGFloat = 2.5
-    private static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
+    private static let countFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
     private static let monogramFont = NSFont.systemFont(ofSize: 9.25, weight: .heavy)
 
     static func image(for state: AggregateState, style: MenuBarIconStyle) -> NSImage {

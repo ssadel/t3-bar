@@ -8,8 +8,8 @@ struct SettingsView: View {
     }
 
     private var versionLine: String {
-        guard let server = monitor.serverVersion else { return "T3Bar v\(appVersion)" }
-        return "T3Bar v\(appVersion) · T3 Code v\(server)"
+        guard let server = monitor.serverVersion else { return "T3Bar \(appVersion)" }
+        return "T3Bar \(appVersion) · T3 Code \(server)"
     }
 
     private var previewState: AggregateState {
@@ -21,7 +21,7 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             header
             Hairline()
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 18) {
                 iconStyleSection
                 generalSection
                 Spacer(minLength: 0)
@@ -57,12 +57,16 @@ struct SettingsView: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 10)
+        .frame(height: 40)
     }
 
     private var iconStyleSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsCaption(title: "Menu Bar Icon")
+            Text("Menu bar icon")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 2)
+
             HStack(spacing: 8) {
                 ForEach(MenuBarIconStyle.allCases) { style in
                     IconStyleTile(
@@ -79,11 +83,14 @@ struct SettingsView: View {
 
     private var generalSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsCaption(title: "General")
+            Text("General")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 2)
+
             VStack(spacing: 0) {
                 SettingsToggleRow(
-                    title: "Launch at Login",
-                    subtitle: "Start T3Bar when you log in",
+                    title: "Launch at login",
                     isOn: Binding(
                         get: { monitor.launchAtLogin },
                         set: { monitor.setLaunchAtLogin($0) }
@@ -93,16 +100,15 @@ struct SettingsView: View {
                     .padding(.leading, 12)
                 SettingsToggleRow(
                     title: "Notify when finished",
-                    subtitle: "Alert when a thread finishes or needs you",
                     isOn: $monitor.notifyOnFinish
                 )
             }
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.035))
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.03))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Palette.hairline, lineWidth: 1)
             )
         }
@@ -112,29 +118,16 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             Text(versionLine)
                 .font(.system(size: 11))
-                .monospacedDigit()
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .padding(.leading, 6)
             Spacer(minLength: 8)
-            FooterButton(title: "Quit T3Bar", isMuted: true) {
+            FooterButton(title: "Quit", isMuted: true) {
                 monitor.quitApp()
             }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-    }
-}
-
-private struct SettingsCaption: View {
-    let title: String
-
-    var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(0.6)
-            .foregroundStyle(.tertiary)
-            .padding(.leading, 2)
     }
 }
 
@@ -148,31 +141,28 @@ private struct IconStyleTile: View {
 
     var body: some View {
         Button(action: select) {
-            VStack(spacing: 7) {
+            VStack(spacing: 8) {
                 MenuBarLabelView(state: previewState, iconStyle: style)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(0.055))
-                    )
+                    .frame(height: 24)
                 Text(style.label)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
             }
-            .padding(8)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 8)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isSelected ? Color.accentColor.opacity(0.09) : Color.primary.opacity(isHovered ? 0.06 : 0.03))
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color.primary.opacity(0.08) : Color.primary.opacity(isHovered ? 0.05 : 0.025))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(
-                        isSelected ? Color.accentColor.opacity(0.85) : Palette.hairline,
-                        lineWidth: isSelected ? 1.5 : 1
+                        isSelected ? Color.primary.opacity(0.28) : Palette.hairline,
+                        lineWidth: 1
                     )
             )
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -181,18 +171,12 @@ private struct IconStyleTile: View {
 
 private struct SettingsToggleRow: View {
     let title: String
-    let subtitle: String
     @Binding var isOn: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 12.5, weight: .medium))
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            Text(title)
+                .font(.system(size: 12.5))
             Spacer(minLength: 8)
             Toggle(title, isOn: $isOn)
                 .toggleStyle(.switch)

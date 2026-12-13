@@ -10,7 +10,6 @@ final class T3StateMonitor: ObservableObject {
     @Published private(set) var threads: [ThreadItem] = []
     @Published private(set) var environmentId: String?
     @Published private(set) var serverVersion: String?
-    @Published var filter: ThreadFilter = .all
     @Published var isShowingSettings: Bool = false
     @Published var now: Date = Date()
 
@@ -84,7 +83,6 @@ final class T3StateMonitor: ObservableObject {
         threads: [ThreadItem],
         iconStyle: MenuBarIconStyle = .glyphAndCount,
         showingSettings: Bool = false,
-        filter: ThreadFilter = .all,
         now: Date = Date()
     ) -> T3StateMonitor {
         let monitor = T3StateMonitor(startMonitoring: false)
@@ -92,7 +90,6 @@ final class T3StateMonitor: ObservableObject {
         monitor.threads = threads
         monitor.iconStyle = iconStyle
         monitor.isShowingSettings = showingSettings
-        monitor.filter = filter
         monitor.now = now
         monitor.serverVersion = "0.1.16"
         return monitor
@@ -124,27 +121,12 @@ final class T3StateMonitor: ObservableObject {
         return .idle
     }
 
-    var filteredThreads: [ThreadItem] {
-        switch filter {
-        case .all:
-            return threads
-        case .active:
-            return threads.filter { $0.status == .working || $0.status == .needsInput }
-        case .done:
-            return threads.filter { $0.status == .done || $0.status == .failed }
-        }
-    }
-
-    var needsInputThreads: [ThreadItem] {
-        filteredThreads.filter { $0.status == .needsInput }
-    }
-
-    var workingThreads: [ThreadItem] {
-        filteredThreads.filter { $0.status == .working }
+    var activeThreads: [ThreadItem] {
+        threads.filter { $0.status == .needsInput || $0.status == .working }
     }
 
     var recentThreads: [ThreadItem] {
-        filteredThreads.filter { $0.status == .done || $0.status == .failed }
+        threads.filter { $0.status == .done || $0.status == .failed }
     }
 
     func isEffectivelyUnread(_ thread: ThreadItem) -> Bool {

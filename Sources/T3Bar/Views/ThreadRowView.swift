@@ -14,19 +14,19 @@ struct ThreadRowView: View {
 
     private var rowFill: Color {
         if thread.status == .needsInput {
-            return Tone.amber.fill.opacity(isHovered ? 0.15 : 0.08)
+            return Tone.amber.fill.opacity(isHovered ? 0.13 : 0.07)
         }
         return Color.primary.opacity(isHovered ? 0.06 : 0)
     }
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 9) {
                 ThreadStatusIndicator(status: thread.status, isUnread: isUnread)
-                    .frame(width: 16, height: 16)
+                    .frame(width: 14, height: 16)
                     .padding(.top, 1)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(thread.title)
                             .font(.system(size: 13, weight: isEmphasized ? .medium : .regular))
@@ -45,10 +45,10 @@ struct ThreadRowView: View {
             .padding(.vertical, 6)
             .frame(height: PopoverMetrics.rowHeight)
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(rowFill)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -56,21 +56,18 @@ struct ThreadRowView: View {
     }
 
     private var metadata: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Text(thread.displayProject)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(Color.primary.opacity(0.07))
-                )
 
             if let model = thread.shortModelLabel {
-                Text(model)
+                Text("·")
                     .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                Text(model)
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
@@ -80,7 +77,7 @@ struct ThreadRowView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                 Text(hint.text)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(hint.tone.ink)
                     .lineLimit(1)
                     .layoutPriority(1)
@@ -89,8 +86,8 @@ struct ThreadRowView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
                 Text(subLabel)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Tone.sky.ink)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
@@ -110,17 +107,14 @@ struct ThreadRowView: View {
     @ViewBuilder
     private var trailingTime: some View {
         if thread.status == .working {
-            // Avoid duplicating elapsed time on the parent row when only nested subagents are running
             if thread.isParentRunActive || thread.activeSubagents.isEmpty {
                 Text(thread.elapsedText(referenceDate: now))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .monospacedDigit()
+                    .font(.system(size: 11.5))
                     .foregroundStyle(Tone.sky.ink)
             }
         } else {
             Text(thread.relativeTimeText(referenceDate: now))
                 .font(.system(size: 11.5))
-                .monospacedDigit()
                 .foregroundStyle(.tertiary)
         }
     }
@@ -135,35 +129,35 @@ struct SubagentRowView: View {
 
     private var rowFill: Color {
         if subagent.status == .needsInput {
-            return Tone.amber.fill.opacity(isHovered ? 0.14 : 0.07)
+            return Tone.amber.fill.opacity(isHovered ? 0.13 : 0.07)
         }
         return Color.primary.opacity(isHovered ? 0.055 : 0)
     }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Image(systemName: "arrow.turn.down.right")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.quaternary)
-                    .frame(width: 12)
+                    .frame(width: 11)
 
                 ThreadStatusIndicator(
                     status: subagent.status,
                     isUnread: subagent.status == .needsInput,
                     size: .compact
                 )
-                .frame(width: 13, height: 13)
+                .frame(width: 12, height: 12)
 
                 Text(subagent.title)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 if let model = subagent.shortModelLabel {
                     Text(model)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                         .fixedSize()
@@ -173,24 +167,23 @@ struct SubagentRowView: View {
 
                 if subagent.status == .needsInput {
                     Text(subagent.attentionHint ?? "Needs input")
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Tone.amber.ink)
                         .lineLimit(1)
                 } else {
                     Text(subagent.elapsedText(referenceDate: now))
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(Tone.sky.ink.opacity(0.85))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
             }
-            .padding(.leading, 15)
+            .padding(.leading, 16)
             .padding(.trailing, 8)
             .frame(height: PopoverMetrics.subagentRowHeight)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(rowFill)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -209,20 +202,14 @@ struct ThreadStatusIndicator: View {
     var size: Size = .regular
 
     private var ringSize: CGFloat { size == .compact ? 9.5 : 11 }
-    private var dotSize: CGFloat { size == .compact ? 6 : 7 }
-    private var haloSize: CGFloat { size == .compact ? 12 : 14 }
+    private var dotSize: CGFloat { size == .compact ? 5.5 : 6.5 }
 
     var body: some View {
         switch status {
         case .needsInput:
-            ZStack {
-                Circle()
-                    .fill(Tone.amber.fill.opacity(0.25))
-                    .frame(width: haloSize, height: haloSize)
-                Circle()
-                    .fill(Tone.amber.fill)
-                    .frame(width: dotSize, height: dotSize)
-            }
+            Circle()
+                .fill(Tone.amber.fill)
+                .frame(width: dotSize, height: dotSize)
         case .working:
             WorkingRing(diameter: ringSize)
         case .done where isUnread:
@@ -230,18 +217,12 @@ struct ThreadStatusIndicator: View {
                 .fill(Tone.emerald.fill)
                 .frame(width: dotSize, height: dotSize)
         case .done:
-            Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.tertiary)
+            Color.clear
+                .frame(width: dotSize, height: dotSize)
         case .failed:
-            ZStack {
-                Circle()
-                    .fill(Tone.red.fill.opacity(0.2))
-                    .frame(width: haloSize, height: haloSize)
-                Image(systemName: "exclamationmark")
-                    .font(.system(size: 8, weight: .heavy))
-                    .foregroundStyle(Tone.red.ink)
-            }
+            Circle()
+                .fill(Tone.red.fill)
+                .frame(width: dotSize, height: dotSize)
         }
     }
 }
@@ -256,10 +237,10 @@ private struct WorkingRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Tone.sky.fill.opacity(0.25), lineWidth: 1.75)
+                .stroke(Tone.sky.fill.opacity(0.24), lineWidth: 1.6)
             Circle()
                 .trim(from: 0, to: 0.3)
-                .stroke(Tone.sky.fill, style: StrokeStyle(lineWidth: 1.75, lineCap: .round))
+                .stroke(Tone.sky.fill, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                 .rotationEffect(.degrees(isSnapshot ? 45 : (isSpinning ? 360 : 0)))
         }
         .frame(width: diameter, height: diameter)
