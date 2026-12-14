@@ -81,15 +81,6 @@ struct ThreadRowView: View {
                     .foregroundStyle(hint.tone.ink)
                     .lineLimit(1)
                     .layoutPriority(1)
-            } else if let subLabel = thread.subagentSummaryLabel {
-                Text("·")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-                Text(subLabel)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
             }
         }
     }
@@ -110,7 +101,8 @@ struct ThreadRowView: View {
             if thread.isParentRunActive || thread.activeSubagents.isEmpty {
                 Text(thread.elapsedText(referenceDate: now))
                     .font(.system(size: 11.5))
-                    .foregroundStyle(Tone.sky.ink)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
             }
         } else {
             Text(thread.relativeTimeText(referenceDate: now))
@@ -136,12 +128,7 @@ struct SubagentRowView: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.turn.down.right")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.quaternary)
-                    .frame(width: 11)
-
+            HStack(spacing: 7) {
                 ThreadStatusIndicator(
                     status: subagent.status,
                     isUnread: subagent.status == .needsInput,
@@ -173,10 +160,11 @@ struct SubagentRowView: View {
                 } else {
                     Text(subagent.elapsedText(referenceDate: now))
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.leading, 16)
+            .padding(.leading, 31)
             .padding(.trailing, 8)
             .frame(height: PopoverMetrics.subagentRowHeight)
             .background(
@@ -201,7 +189,7 @@ struct ThreadStatusIndicator: View {
     let isUnread: Bool
     var size: Size = .regular
 
-    private var ringSize: CGFloat { size == .compact ? 9.5 : 11 }
+    private var ringSize: CGFloat { size == .compact ? 10 : 12 }
     private var dotSize: CGFloat { size == .compact ? 5.5 : 6.5 }
 
     var body: some View {
@@ -227,8 +215,7 @@ struct ThreadStatusIndicator: View {
     }
 }
 
-/// Phase-locked spinner synced across all rows via shared display-link time.
-/// Pauses automatically when the popover closes (0% idle CPU) and never catches up.
+/// Phase-locked to wall-clock time so every ring spins in unison; paused while the popover is closed.
 private struct WorkingRing: View {
     let diameter: CGFloat
 
@@ -236,6 +223,9 @@ private struct WorkingRing: View {
     @Environment(\.isPopoverOpen) private var isPopoverOpen
 
     private static let period: TimeInterval = 1.0
+    private static let arcLength: CGFloat = 0.3
+
+    private var lineWidth: CGFloat { diameter >= 12 ? 1.5 : 1.35 }
 
     var body: some View {
         TimelineView(.animation(paused: isSnapshot || !isPopoverOpen)) { context in
@@ -246,10 +236,12 @@ private struct WorkingRing: View {
 
             ZStack {
                 Circle()
-                    .stroke(Tone.sky.fill.opacity(0.24), lineWidth: 1.6)
+                    .inset(by: lineWidth / 2)
+                    .stroke(Color.primary.opacity(0.13), lineWidth: lineWidth)
                 Circle()
-                    .trim(from: 0, to: 0.3)
-                    .stroke(Tone.sky.fill, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    .inset(by: lineWidth / 2)
+                    .trim(from: 0, to: Self.arcLength)
+                    .stroke(Tone.sky.fill, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(degrees))
             }
             .frame(width: diameter, height: diameter)

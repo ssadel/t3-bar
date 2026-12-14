@@ -11,8 +11,6 @@ struct PopoverRootView: View {
                 mainView
             }
         }
-        // Fixed dimensions prevent macOS MenuBarExtra(.window) from leaving
-        // oversized empty margins or collapsing across state changes.
         .frame(width: PopoverMetrics.width, height: PopoverMetrics.height)
         .environment(\.isPopoverOpen, monitor.isPopoverOpen)
     }
@@ -23,43 +21,59 @@ struct PopoverRootView: View {
             Hairline()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Hairline()
-            footer
         }
     }
 
     private var header: some View {
         HStack(spacing: 6) {
-            Text("T3 Code")
-                .font(.system(size: 13, weight: .semibold))
-
-            Text("·")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-
-            Text(monitor.aggregateState.badgeLabel)
-                .font(.system(size: 12))
-                .foregroundStyle(headerStatusColor)
-                .lineLimit(1)
+            Button {
+                monitor.openT3CodeApp()
+            } label: {
+                HStack(spacing: 4) {
+                    Text("T3 Code")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 26)
+            }
+            .buttonStyle(HoverButtonStyle())
+            .help(monitor.isRunning ? "Open T3 Code" : "Launch T3 Code")
 
             Spacer(minLength: 8)
+
+            if let headerStatus {
+                Text(headerStatus)
+                    .font(.system(size: 12))
+                    .foregroundStyle(headerStatusColor)
+                    .lineLimit(1)
+            }
 
             IconButton(systemName: "gearshape", help: "Settings") {
                 monitor.isShowingSettings = true
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
+        .padding(.horizontal, 8)
         .frame(height: 40)
     }
 
-    private var headerStatusColor: Color {
+    private var headerStatus: String? {
         switch monitor.aggregateState {
-        case .needsInput:
-            return Tone.amber.ink
-        case .working, .doneUnread, .idle, .offline:
-            return .secondary
+        case .needsInput, .working, .doneUnread:
+            return monitor.aggregateState.badgeLabel
+        case .idle, .offline:
+            return nil
         }
+    }
+
+    private var headerStatusColor: Color {
+        if case .needsInput = monitor.aggregateState {
+            return Tone.amber.ink
+        }
+        return .secondary
     }
 
     @ViewBuilder
@@ -88,7 +102,6 @@ struct PopoverRootView: View {
 
         return ScrollView(.vertical) {
             VStack(spacing: 2) {
-                // Active groups & active ungrouped threads stay immediately visible at top
                 ForEach(activeGroups) { group in
                     groupSection(group)
                 }
@@ -102,7 +115,6 @@ struct PopoverRootView: View {
                         .padding(.vertical, 5)
                 }
 
-                // Remaining sidebar groups, then ungrouped sidebar threads
                 ForEach(idleGroups) { group in
                     groupSection(group)
                 }
@@ -167,22 +179,6 @@ struct PopoverRootView: View {
             .padding(.bottom, 3)
         }
     }
-
-    private var footer: some View {
-        HStack(spacing: 0) {
-            if monitor.isRunning {
-                FooterButton(title: "Open T3 Code") {
-                    monitor.openT3CodeApp()
-                }
-            }
-            Spacer()
-            FooterButton(title: "Quit", isMuted: true) {
-                monitor.quitApp()
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-    }
 }
 
 private struct GroupHeaderRow: View {
@@ -237,17 +233,12 @@ private struct OfflineStateView: View {
     let launch: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            VStack(spacing: 3) {
-                Text("T3 Code isn't running")
-                    .font(.system(size: 13, weight: .medium))
-                Text("Launch it to see your threads here.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-            }
-            Button("Launch T3 Code", action: launch)
+        VStack(spacing: 12) {
+            Text("Not running")
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+            Button("Launch", action: launch)
                 .buttonStyle(PrimaryButtonStyle())
-                .padding(.top, 2)
         }
     }
 }

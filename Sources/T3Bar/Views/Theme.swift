@@ -24,43 +24,30 @@ enum Tone {
     case emerald
     case red
 
-    private var brightHex: UInt32 {
+    var nsColor: NSColor {
         switch self {
-        case .amber: 0xF59E0B
-        case .sky: 0x38BDF8
-        case .emerald: 0x34D399
-        case .red: 0xF87171
+        case .amber: .systemOrange
+        case .sky: .systemBlue
+        case .emerald: .systemGreen
+        case .red: .systemRed
         }
     }
 
-    private var deepHex: UInt32 {
+    private var lightInkHex: UInt32 {
         switch self {
-        case .amber: 0xB45309
-        case .sky: 0x0284C7
-        case .emerald: 0x047857
-        case .red: 0xDC2626
+        case .amber: 0xB25000
+        case .sky: 0x0062CC
+        case .emerald: 0x1E7B34
+        case .red: 0xC4001B
         }
     }
-
-    var nsColor: NSColor { NSColor(hex: brightHex) }
 
     var fill: Color { Color(nsColor: nsColor) }
 
     var ink: Color {
-        let bright = NSColor(hex: brightHex)
-        let deep = NSColor(hex: deepHex)
-        return Color(nsColor: NSColor(name: nil) { $0.isDark ? bright : deep })
-    }
-}
-
-extension AggregateState {
-    var tone: Tone? {
-        switch self {
-        case .needsInput: .amber
-        case .working: .sky
-        case .doneUnread: .emerald
-        case .idle, .offline: nil
-        }
+        let dark = nsColor
+        let light = NSColor(hex: lightInkHex)
+        return Color(nsColor: NSColor(name: nil) { $0.isDark ? dark : light })
     }
 }
 

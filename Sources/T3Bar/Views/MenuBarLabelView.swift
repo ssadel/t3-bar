@@ -12,21 +12,45 @@ struct MenuBarLabelView: View {
 }
 
 enum MenuBarIconRenderer {
+    private enum Pip {
+        case ink
+        case tinted(Tone)
+
+        init?(_ state: AggregateState) {
+            switch state {
+            case .working: self = .ink
+            case .needsInput: self = .tinted(.amber)
+            case .doneUnread: self = .tinted(.emerald)
+            case .idle, .offline: return nil
+            }
+        }
+
+        var tone: Tone? {
+            if case .tinted(let tone) = self { return tone }
+            return nil
+        }
+    }
+
     private static let canvasHeight: CGFloat = 17
     private static let badgeRect = NSRect(x: 0.75, y: 1.75, width: 16.5, height: 14.0)
+    private static let badgeRadius: CGFloat = 3.75
     private static let glyphWidth: CGFloat = 18
-    private static let badgedGlyphWidth: CGFloat = 20.5
-    private static let countGap: CGFloat = 2.5
+    private static let pippedGlyphWidth: CGFloat = 19.75
+    private static let pipCenter = NSPoint(x: 17.4, y: 2.4)
+    private static let pipRadius: CGFloat = 2.15
+    private static let pipClearance: CGFloat = 1.1
+    private static let monogramShiftForPip: CGFloat = 0.9
+    private static let countGap: CGFloat = 3
     private static let countFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
     private static let monogramFont = NSFont.systemFont(ofSize: 9.25, weight: .heavy)
 
     static func image(for state: AggregateState, style: MenuBarIconStyle) -> NSImage {
-        let badge = state.tone?.nsColor
-        let countText = style == .glyphAndCount && badge != nil && state.count > 0 ? "\(state.count)" : nil
-        let isTemplate = badge == nil
+        let pip = Pip(state)
+        let countText = style == .glyphAndCount && state.count > 0 ? "\(state.count)" : nil
+        let isTemplate = pip?.tone == nil
         let inkAlpha: CGFloat = state == .offline ? 0.45 : 1
 
-        let leadingWidth = badge == nil ? glyphWidth : badgedGlyphWidth
+        let leadingWidth = pip == nil ? glyphWidth : pippedGlyphWidth
         let countWidth = countText.map { ceil(($0 as NSString).size(withAttributes: [.font: countFont]).width) } ?? 0
         let width = leadingWidth + (countText == nil ? 0 : countGap + countWidth)
 
@@ -37,9 +61,11 @@ enum MenuBarIconRenderer {
             } else {
                 ink = NSAppearance.currentDrawing().isDark ? .white : .black
             }
-            drawT3Badge(ink: ink)
-            if let badge {
-                drawStatusDot(color: badge)
+            drawT3Badge(ink: ink, monogramShift: pip == nil ? 0 : monogramShiftForPip)
+            switch pip {
+            case .ink: drawPip(color: ink)
+            case .tinted(let tone): drawPip(color: tone.nsColor)
+            case nil: break
             }
             if let countText {
                 drawCount(countText, ink: ink, originX: leadingWidth + countGap)
@@ -52,13 +78,11 @@ enum MenuBarIconRenderer {
         return image
     }
 
-    /// Draws a miniature version of the T3 Code squircle icon with a crisp "T3" knockout.
-    private static func drawT3Badge(ink: NSColor) {
+    private static func drawT3Badge(ink: NSColor, monogramShift: CGFloat) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
 
         ink.setFill()
-        let squircle = NSBezierPath(roundedRect: badgeRect, xRadius: 3.75, yRadius: 3.75)
-        squircle.fill()
+        NSBezierPath(roundedRect: badgeRect, xRadius: badgeRadius, yRadius: badgeRadius).fill()
 
         let attrs: [NSAttributedString.Key: Any] = [
             .font: monogramFont,
@@ -67,7 +91,7 @@ enum MenuBarIconRenderer {
         ]
         let label = "T3" as NSString
         let size = label.size(withAttributes: attrs)
-        let x = badgeRect.midX - size.width / 2 - 0.15
+        let x = badgeRect.midX - size.width / 2 - 0.15 - monogramShift
         let baseline = badgeRect.midY + monogramFont.capHeight / 2 + 0.15
         let y = baseline - monogramFont.ascender
 
@@ -77,17 +101,15 @@ enum MenuBarIconRenderer {
         context.restoreGState()
     }
 
-    private static func drawStatusDot(color: NSColor) {
-        let center = NSPoint(x: 17.0, y: 3.0)
+    private static func drawPip(color: NSColor) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-
         context.saveGState()
         context.setBlendMode(.clear)
-        context.fillEllipse(in: circle(center: center, radius: 3.9))
+        context.fillEllipse(in: circle(center: pipCenter, radius: pipRadius + pipClearance))
         context.restoreGState()
 
         color.setFill()
-        NSBezierPath(ovalIn: circle(center: center, radius: 2.75)).fill()
+        NSBezierPath(ovalIn: circle(center: pipCenter, radius: pipRadius)).fill()
     }
 
     private static func drawCount(_ text: String, ink: NSColor, originX: CGFloat) {

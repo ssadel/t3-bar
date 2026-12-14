@@ -7,11 +7,6 @@ struct SettingsView: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
     }
 
-    private var versionLine: String {
-        guard let server = monitor.serverVersion else { return "T3Bar \(appVersion)" }
-        return "T3Bar \(appVersion) · T3 Code \(server)"
-    }
-
     private var previewState: AggregateState {
         let state = monitor.aggregateState
         return state.count > 0 ? state : .working(count: 2)
@@ -21,9 +16,9 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             header
             Hairline()
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 iconStyleSection
-                generalSection
+                togglesSection
                 Spacer(minLength: 0)
             }
             .padding(14)
@@ -41,18 +36,15 @@ struct SettingsView: View {
                 Button {
                     monitor.isShowingSettings = false
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text("Back")
-                            .font(.system(size: 12.5))
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .frame(height: 24)
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
                 }
                 .buttonStyle(HoverButtonStyle())
                 .keyboardShortcut(.cancelAction)
+                .help("Back")
+                .accessibilityLabel("Back")
                 Spacer()
             }
         }
@@ -81,42 +73,35 @@ struct SettingsView: View {
         }
     }
 
-    private var generalSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("General")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 2)
-
-            VStack(spacing: 0) {
-                SettingsToggleRow(
-                    title: "Launch at login",
-                    isOn: Binding(
-                        get: { monitor.launchAtLogin },
-                        set: { monitor.setLaunchAtLogin($0) }
-                    )
+    private var togglesSection: some View {
+        VStack(spacing: 0) {
+            SettingsToggleRow(
+                title: "Open at login",
+                isOn: Binding(
+                    get: { monitor.launchAtLogin },
+                    set: { monitor.setLaunchAtLogin($0) }
                 )
-                Hairline()
-                    .padding(.leading, 12)
-                SettingsToggleRow(
-                    title: "Notify when finished",
-                    isOn: $monitor.notifyOnFinish
-                )
-            }
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.03))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            Hairline()
+                .padding(.leading, 12)
+            SettingsToggleRow(
+                title: "Notify when finished",
+                isOn: $monitor.notifyOnFinish
             )
         }
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Palette.hairline, lineWidth: 1)
+        )
     }
 
     private var footer: some View {
         HStack(spacing: 0) {
-            Text(versionLine)
+            Text("T3Bar \(appVersion)")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
@@ -144,7 +129,7 @@ private struct IconStyleTile: View {
             VStack(spacing: 8) {
                 MenuBarLabelView(state: previewState, iconStyle: style)
                     .frame(height: 24)
-                Text(style.label)
+                Text(style.shortLabel)
                     .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
             }
@@ -185,5 +170,14 @@ private struct SettingsToggleRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
+    }
+}
+
+private extension MenuBarIconStyle {
+    var shortLabel: String {
+        switch self {
+        case .glyphAndCount: "Count"
+        case .glyphAndDot: "Dot"
+        }
     }
 }
