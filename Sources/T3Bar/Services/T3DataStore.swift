@@ -134,7 +134,7 @@ struct T3DataStore: Sendable {
         // 1. Read active subagents (both app-owned delegated tasks and provider-native subagents)
         let subagentsByParent = readActiveSubagents(db: db)
 
-        // 2. Read top-level threads, promoting any thread that has active subagents or pending requests
+        // 2. Read sidebar-visible top-level threads: actively working/needs-input OR unsettled
         let sql = """
         SELECT
             t.thread_id,
@@ -144,6 +144,9 @@ struct T3DataStore: Sendable {
             json_extract(t.payload_json, '$.modelSelection.model') AS model_name,
             json_extract(t.payload_json, '$.lastVisitedAt') AS last_visited_at,
             json_extract(t.payload_json, '$.settledAt') AS settled_at,
+            json_extract(t.payload_json, '$.snoozedUntil') AS snoozed_until,
+            json_extract(t.payload_json, '$.group.id') AS group_id,
+            json_extract(t.payload_json, '$.group.name') AS group_name,
             (
                 SELECT r.requested_at
                 FROM orchestration_v2_projection_runs r
@@ -186,25 +189,19 @@ struct T3DataStore: Sendable {
                 WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL
                 ORDER BY rq.created_at DESC
                 LIMIT 1
-            ) AS pending_req_kind,
-            (
-                SELECT COUNT(*)
-                FROM orchestration_v2_projection_subagents s
-                WHERE s.thread_id = t.thread_id AND s.status IN ('running', 'starting', 'in_progress')
-            ) AS active_subagent_count
+            ) AS pending_req_kind
         FROM orchestration_v2_projection_threads t
         LEFT JOIN projection_projects p ON p.project_id = t.project_id
         WHERE t.deleted_at IS NULL
           AND t.archived_at IS NULL
           AND json_extract(t.payload_json, '$.lineage.parentThreadId') IS NULL
-        ORDER BY
-            CASE
-                WHEN (SELECT COUNT(*) FROM orchestration_v2_projection_runtime_requests rq WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL) > 0 THEN 0
-                WHEN EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id AND r.status = 'running') THEN 1
-                WHEN (SELECT COUNT(*) FROM orchestration_v2_projection_subagents s WHERE s.thread_id = t.thread_id AND s.status IN ('running', 'starting', 'in_progress')) > 0 THEN 1
-                ELSE 2
-            END ASC,
-            t.updated_at DESC
+          AND (
+              json_extract(t.payload_json, '$.settledAt') IS NULL
+              OR EXISTS (SELECT 1 FROM orchestration_v2_projection_runs r WHERE r.thread_id = t.thread_id AND r.status = 'running')
+              OR EXISTS (SELECT 1 FROM orchestration_v2_projection_subagents s WHERE s.thread_id = t.thread_id AND s.status IN ('running', 'starting', 'in_progress'))
+              OR EXISTS (SELECT 1 FROM orchestration_v2_projection_runtime_requests rq WHERE rq.thread_id = t.thread_id AND rq.resolved_at IS NULL)
+          )
+        ORDER BY t.updated_at DESC
         LIMIT ?;
         """
 
@@ -216,6 +213,7 @@ struct T3DataStore: Sendable {
 
         sqlite3_bind_int(stmt, 1, Int32(limit))
 
+        let now = Date()
         var items: [ThreadItem] = []
         items.reserveCapacity(min(limit, 24))
 
@@ -224,21 +222,21 @@ struct T3DataStore: Sendable {
             let rawTitle = Self.columnText(stmt, 1)?.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = (rawTitle?.isEmpty == false) ? rawTitle! : "Untitled thread"
             let projectTitle = Self.columnText(stmt, 2)
-            let updatedAt = Self.columnText(stmt, 3).flatMap(Self.parseISO8601) ?? Date()
+            let updatedAt = Self.columnText(stmt, 3).flatMap(Self.parseISO8601) ?? now
             let modelName = Self.columnText(stmt, 4)
             let lastVisitedAt = Self.columnText(stmt, 5).flatMap(Self.parseISO8601)
             let settledAt = Self.columnText(stmt, 6).flatMap(Self.parseISO8601)
-            let activeRunStartedAt = Self.columnText(stmt, 7).flatMap(Self.parseISO8601)
-            let runStatus = Self.columnText(stmt, 8)
-            let startedAt = activeRunStartedAt ?? Self.columnText(stmt, 9).flatMap(Self.parseISO8601)
-            let completedAt = Self.columnText(stmt, 10).flatMap(Self.parseISO8601)
-            let pendingCount = Int(sqlite3_column_int(stmt, 11))
-            let pendingKind = Self.columnText(stmt, 12)
+            let snoozedUntil = Self.columnText(stmt, 7).flatMap(Self.parseISO8601)
+            let groupId = Self.columnText(stmt, 8)
+            let rawGroupName = Self.columnText(stmt, 9)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let groupName = (rawGroupName?.isEmpty == false) ? rawGroupName : nil
+            let activeRunStartedAt = Self.columnText(stmt, 10).flatMap(Self.parseISO8601)
+            let runStatus = Self.columnText(stmt, 11)
+            let startedAt = activeRunStartedAt ?? Self.columnText(stmt, 12).flatMap(Self.parseISO8601)
+            let completedAt = Self.columnText(stmt, 13).flatMap(Self.parseISO8601)
+            let pendingCount = Int(sqlite3_column_int(stmt, 14))
+            let pendingKind = Self.columnText(stmt, 15)
             let activeSubagents = subagentsByParent[id] ?? []
-
-            if activeRunStartedAt == nil && runStatus == nil && pendingCount == 0 && activeSubagents.isEmpty {
-                continue
-            }
 
             let isParentRunActive = (activeRunStartedAt != nil) || (runStatus == "running")
             let anySubagentNeedsInput = activeSubagents.contains { $0.status == .needsInput }
@@ -255,13 +253,21 @@ struct T3DataStore: Sendable {
                 status = .done
             }
 
+            // Exclude snoozed threads unless they are currently working or waiting for input
+            if let snoozedUntil, snoozedUntil > now, status != .working, status != .needsInput {
+                continue
+            }
+
+            // Exclude settled threads unless they are currently working or waiting for input
+            if settledAt != nil, status != .working, status != .needsInput {
+                continue
+            }
+
             let isUnread: Bool
             if status == .needsInput {
                 isUnread = true
             } else if status == .done || status == .failed {
-                if settledAt != nil {
-                    isUnread = false
-                } else if let completedAt {
+                if let completedAt {
                     if let lastVisitedAt {
                         isUnread = completedAt.timeIntervalSince(lastVisitedAt) > 1.0
                     } else {
@@ -279,6 +285,8 @@ struct T3DataStore: Sendable {
                     id: id,
                     title: title,
                     projectTitle: projectTitle,
+                    groupId: groupId,
+                    groupName: groupName,
                     modelName: modelName,
                     status: status,
                     isParentRunActive: isParentRunActive,

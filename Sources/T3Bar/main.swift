@@ -13,8 +13,9 @@ if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
 } else if CommandLine.arguments.contains("--dump-live") {
     let snap = T3DataStore().loadSnapshot()
     print("running=\(snap.isRunning) env=\(snap.environmentId ?? "nil") threads=\(snap.threads.count)")
-    for t in snap.threads.prefix(8) {
-        print("  [\(t.status.rawValue)] unread=\(t.isUnread) subagents=\(t.activeSubagents.count) | \(t.displayProject) | \(t.title)")
+    for t in snap.threads {
+        let grp = t.groupName.map { "[\($0)] " } ?? ""
+        print("  [\(t.status.rawValue)] unread=\(t.isUnread) subagents=\(t.activeSubagents.count) | \(grp)\(t.displayProject) | \(t.title)")
         for s in t.activeSubagents {
             print("    ↳ [\(s.status.rawValue)] \(s.shortModelLabel ?? "-") | \(s.title) (child=\(s.childThreadId ?? "nil"))")
         }

@@ -75,22 +75,44 @@ struct PopoverRootView: View {
     }
 
     private var threadFeed: some View {
-        let active = monitor.activeThreads
-        let recent = monitor.recentThreads
+        let groups = monitor.groupedSections
+        let ungrouped = monitor.ungroupedThreads
+        let activeGroups = groups.filter(\.isActive)
+        let idleGroups = groups.filter { !$0.isActive }
+        let activeUngrouped = ungrouped.filter(\.isActive)
+        let idleUngrouped = ungrouped.filter { !$0.isActive }
+
+        let hasActiveBlock = !activeGroups.isEmpty || !activeUngrouped.isEmpty
+        let hasIdleBlock = !idleGroups.isEmpty || !idleUngrouped.isEmpty
 
         return ScrollView(.vertical) {
-            VStack(spacing: 1) {
-                ForEach(active) { thread in
+            VStack(spacing: 2) {
+                // Active groups & active ungrouped threads stay immediately visible at top
+                ForEach(activeGroups) { group in
+                    groupSection(group)
+                }
+                ForEach(activeUngrouped) { thread in
                     threadEntry(thread)
                 }
 
-                if !active.isEmpty && !recent.isEmpty {
+                if hasActiveBlock && hasIdleBlock {
                     Hairline()
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                 }
 
-                ForEach(recent) { thread in
+                // Remaining sidebar groups, then ungrouped sidebar threads
+                ForEach(idleGroups) { group in
+                    groupSection(group)
+                }
+
+                if !idleGroups.isEmpty && !idleUngrouped.isEmpty {
+                    Hairline()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                }
+
+                ForEach(idleUngrouped) { thread in
                     threadEntry(thread)
                 }
             }
@@ -100,7 +122,28 @@ struct PopoverRootView: View {
     }
 
     @ViewBuilder
-    private func threadEntry(_ thread: ThreadItem) -> some View {
+    private func groupSection(_ group: T3StateMonitor.ThreadGroupSection) -> some View {
+        let collapsed = monitor.isGroupCollapsed(group.id)
+        VStack(spacing: 1) {
+            GroupHeaderRow(
+                name: group.name,
+                count: group.threads.count,
+                isCollapsed: collapsed,
+                dotTone: collapsed ? (group.hasNeedsInput ? .amber : (group.hasWorking ? .sky : nil)) : nil
+            ) {
+                monitor.toggleGroupCollapsed(group.id)
+            }
+
+            if !collapsed {
+                ForEach(group.threads) { thread in
+                    threadEntry(thread, indented: true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func threadEntry(_ thread: ThreadItem, indented: Bool = false) -> some View {
         ThreadRowView(
             thread: thread,
             isUnread: monitor.isEffectivelyUnread(thread),
@@ -108,6 +151,7 @@ struct PopoverRootView: View {
         ) {
             monitor.openThread(thread)
         }
+        .padding(.leading, indented ? 8 : 0)
 
         if !thread.activeSubagents.isEmpty {
             VStack(spacing: 1) {
@@ -117,6 +161,7 @@ struct PopoverRootView: View {
                     }
                 }
             }
+            .padding(.leading, indented ? 8 : 0)
             .padding(.top, -3)
             .padding(.bottom, 3)
         }
@@ -136,6 +181,54 @@ struct PopoverRootView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+    }
+}
+
+private struct GroupHeaderRow: View {
+    let name: String
+    let count: Int
+    let isCollapsed: Bool
+    let dotTone: Tone?
+    let toggle: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 5) {
+                Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 11)
+
+                Text(name)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 8)
+
+                if let dotTone {
+                    Circle()
+                        .fill(dotTone.fill)
+                        .frame(width: 6, height: 6)
+                }
+
+                Text("\(count)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.045 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -160,7 +253,7 @@ private struct OfflineStateView: View {
 
 private struct EmptyListView: View {
     var body: some View {
-        Text("No recent threads")
+        Text("All caught up")
             .font(.system(size: 12))
             .foregroundStyle(.secondary)
     }

@@ -11,6 +11,7 @@ final class T3StateMonitor: ObservableObject {
     @Published private(set) var environmentId: String?
     @Published private(set) var serverVersion: String?
     @Published var isShowingSettings: Bool = false
+    @Published var collapsedGroupIds: Set<String> = []
     @Published var now: Date = Date()
 
     @Published var iconStyle: MenuBarIconStyle {
@@ -121,12 +122,49 @@ final class T3StateMonitor: ObservableObject {
         return .idle
     }
 
-    var activeThreads: [ThreadItem] {
-        threads.filter { $0.status == .needsInput || $0.status == .working }
+    struct ThreadGroupSection: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let threads: [ThreadItem]
+
+        var hasNeedsInput: Bool { threads.contains { $0.status == .needsInput } }
+        var hasWorking: Bool { threads.contains { $0.status == .working } }
+        var isActive: Bool { hasNeedsInput || hasWorking }
+        var latestUpdatedAt: Date { threads.map(\.updatedAt).max() ?? .distantPast }
     }
 
-    var recentThreads: [ThreadItem] {
-        threads.filter { $0.status == .done || $0.status == .failed }
+    var groupedSections: [ThreadGroupSection] {
+        var buckets: [String: (name: String, threads: [ThreadItem])] = [:]
+        for thread in threads {
+            guard let gid = thread.groupId, let gname = thread.groupName else { continue }
+            var entry = buckets[gid] ?? (name: gname, threads: [])
+            entry.threads.append(thread)
+            buckets[gid] = entry
+        }
+        return buckets.map { id, entry in
+            ThreadGroupSection(id: id, name: entry.name, threads: entry.threads)
+        }
+        .sorted { lhs, rhs in
+            if lhs.hasNeedsInput != rhs.hasNeedsInput { return lhs.hasNeedsInput }
+            if lhs.hasWorking != rhs.hasWorking { return lhs.hasWorking }
+            return lhs.latestUpdatedAt > rhs.latestUpdatedAt
+        }
+    }
+
+    var ungroupedThreads: [ThreadItem] {
+        threads.filter { $0.groupId == nil || $0.groupName == nil }
+    }
+
+    func toggleGroupCollapsed(_ groupId: String) {
+        if collapsedGroupIds.contains(groupId) {
+            collapsedGroupIds.remove(groupId)
+        } else {
+            collapsedGroupIds.insert(groupId)
+        }
+    }
+
+    func isGroupCollapsed(_ groupId: String) -> Bool {
+        collapsedGroupIds.contains(groupId)
     }
 
     func isEffectivelyUnread(_ thread: ThreadItem) -> Bool {

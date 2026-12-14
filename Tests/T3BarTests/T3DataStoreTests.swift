@@ -72,6 +72,21 @@ final class T3DataStoreTests: XCTestCase {
         XCTAssertEqual(sub.shortModelLabel, "Fable")
     }
 
+    func testGroupedSectionsSortActiveFirstAndSeparateUngrouped() async {
+        let now = Date()
+        let monitor = await MainActor.run {
+            T3StateMonitor.preview(
+                isRunning: true,
+                threads: ThreadItem.previewWorking(now: now),
+                now: now
+            )
+        }
+        let groups = await MainActor.run { monitor.groupedSections }
+        let ungrouped = await MainActor.run { monitor.ungroupedThreads }
+        XCTAssertEqual(groups.map(\.name), ["Item/Listings/Form Refactors", "Infra"])
+        XCTAssertEqual(ungrouped.count, 2)
+    }
+
     func testReadOnlySnapshotAgainstLocalDatabaseDoesNotCrash() {
         let store = T3DataStore()
         let snap = store.loadSnapshot(maxThreads: 10)

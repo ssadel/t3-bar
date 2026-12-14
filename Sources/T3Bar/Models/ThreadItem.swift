@@ -43,6 +43,8 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
     let id: String
     let title: String
     let projectTitle: String?
+    let groupId: String?
+    let groupName: String?
     let modelName: String?
     let status: ThreadStatus
     let isParentRunActive: Bool
@@ -58,6 +60,8 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
         id: String,
         title: String,
         projectTitle: String?,
+        groupId: String? = nil,
+        groupName: String? = nil,
         modelName: String?,
         status: ThreadStatus,
         isParentRunActive: Bool = false,
@@ -72,6 +76,8 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
         self.id = id
         self.title = title
         self.projectTitle = projectTitle
+        self.groupId = groupId
+        self.groupName = groupName
         self.modelName = modelName
         self.status = status
         self.isParentRunActive = isParentRunActive
@@ -82,6 +88,10 @@ struct ThreadItem: Identifiable, Sendable, Equatable {
         self.completedAt = completedAt
         self.updatedAt = updatedAt
         self.activeSubagents = activeSubagents
+    }
+
+    var isActive: Bool {
+        status == .needsInput || status == .working
     }
 
     var displayProject: String {
@@ -239,6 +249,8 @@ extension ThreadItem {
                 id: "thr-1",
                 title: "Listing and Inventory Deletion States",
                 projectTitle: "offload-monorepo",
+                groupId: "grp-1",
+                groupName: "Item/Listings/Form Refactors",
                 modelName: "gemini-4-neon",
                 status: .working,
                 isParentRunActive: false,
@@ -264,9 +276,41 @@ extension ThreadItem {
             ),
             ThreadItem(
                 id: "thr-2",
-                title: "Fix Safari sticky header flicker",
-                projectTitle: "web-app",
+                title: "setup and staging",
+                projectTitle: "offload-monorepo",
+                groupId: "grp-2",
+                groupName: "Infra",
+                modelName: "gemini-4-neon",
+                status: .done,
+                isParentRunActive: false,
+                isUnread: true,
+                pendingRequestCount: 0,
+                pendingRequestKind: nil,
+                startedAt: now.addingTimeInterval(-420),
+                completedAt: now.addingTimeInterval(-240),
+                updatedAt: now.addingTimeInterval(-240)
+            ),
+            ThreadItem(
+                id: "thr-3",
+                title: "Executor Gmail OAuth Setup",
+                projectTitle: "offload-monorepo",
+                groupId: "grp-2",
+                groupName: "Infra",
                 modelName: "gpt-6.3-codex",
+                status: .done,
+                isParentRunActive: false,
+                isUnread: false,
+                pendingRequestCount: 0,
+                pendingRequestKind: nil,
+                startedAt: now.addingTimeInterval(-2100),
+                completedAt: now.addingTimeInterval(-1680),
+                updatedAt: now.addingTimeInterval(-1680)
+            ),
+            ThreadItem(
+                id: "thr-4",
+                title: "T3 Code Mac Menu Bar Icon",
+                projectTitle: "No project",
+                modelName: "gemini-4-neon",
                 status: .working,
                 isParentRunActive: true,
                 isUnread: false,
@@ -277,30 +321,17 @@ extension ThreadItem {
                 updatedAt: now.addingTimeInterval(-1)
             ),
             ThreadItem(
-                id: "thr-3",
-                title: "Add rate-limit tests for auth middleware",
-                projectTitle: "billing-api",
-                modelName: "gemini-4-neon",
-                status: .done,
-                isUnread: true,
-                pendingRequestCount: 0,
-                pendingRequestKind: nil,
-                startedAt: now.addingTimeInterval(-420),
-                completedAt: now.addingTimeInterval(-240),
-                updatedAt: now.addingTimeInterval(-240)
-            ),
-            ThreadItem(
-                id: "thr-4",
-                title: "Update Prisma migration script",
-                projectTitle: "core-db",
+                id: "thr-5",
+                title: "new shi DEMO",
+                projectTitle: "offload-monorepo",
                 modelName: "claude-opus-5-5",
                 status: .done,
                 isUnread: false,
                 pendingRequestCount: 0,
                 pendingRequestKind: nil,
-                startedAt: now.addingTimeInterval(-2100),
-                completedAt: now.addingTimeInterval(-1680),
-                updatedAt: now.addingTimeInterval(-1680)
+                startedAt: now.addingTimeInterval(-86400 * 3),
+                completedAt: now.addingTimeInterval(-86400 * 3),
+                updatedAt: now.addingTimeInterval(-86400 * 3)
             )
         ]
     }
