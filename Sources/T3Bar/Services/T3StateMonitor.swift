@@ -10,10 +10,7 @@ final class T3StateMonitor: ObservableObject {
     @Published private(set) var threads: [ThreadItem] = []
     @Published private(set) var environmentId: String?
     @Published private(set) var serverVersion: String?
-    @Published var isShowingSettings: Bool = false
-    @Published var collapsedGroupIds: Set<String> = []
-    @Published private(set) var isPopoverOpen: Bool = false
-    @Published var now: Date = Date()
+    var now: Date = Date()
 
     @Published var iconStyle: MenuBarIconStyle {
         didSet {
@@ -43,7 +40,6 @@ final class T3StateMonitor: ObservableObject {
     private var walSource: DispatchSourceFileSystemObject?
     private var dirSource: DispatchSourceFileSystemObject?
     private var fallbackTimer: DispatchSourceTimer?
-    private var liveClockTimer: Timer?
     private var debounceWorkItem: DispatchWorkItem?
     private var workspaceObservers: [NSObjectProtocol] = []
 
@@ -83,14 +79,12 @@ final class T3StateMonitor: ObservableObject {
         isRunning: Bool,
         threads: [ThreadItem],
         iconStyle: MenuBarIconStyle = .glyphAndCount,
-        showingSettings: Bool = false,
         now: Date = Date()
     ) -> T3StateMonitor {
         let monitor = T3StateMonitor(startMonitoring: false)
         monitor.isRunning = isRunning
         monitor.threads = threads
         monitor.iconStyle = iconStyle
-        monitor.isShowingSettings = showingSettings
         monitor.now = now
         monitor.serverVersion = "0.1.16"
         return monitor
@@ -100,7 +94,6 @@ final class T3StateMonitor: ObservableObject {
         walSource?.cancel()
         dirSource?.cancel()
         fallbackTimer?.cancel()
-        liveClockTimer?.invalidate()
         for obs in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(obs)
         }
@@ -155,18 +148,6 @@ final class T3StateMonitor: ObservableObject {
         threads.filter { $0.groupId == nil || $0.groupName == nil }
     }
 
-    func toggleGroupCollapsed(_ groupId: String) {
-        if collapsedGroupIds.contains(groupId) {
-            collapsedGroupIds.remove(groupId)
-        } else {
-            collapsedGroupIds.insert(groupId)
-        }
-    }
-
-    func isGroupCollapsed(_ groupId: String) -> Bool {
-        collapsedGroupIds.contains(groupId)
-    }
-
     func isEffectivelyUnread(_ thread: ThreadItem) -> Bool {
         guard thread.isUnread else { return false }
         if thread.status == .needsInput { return true }
@@ -177,38 +158,6 @@ final class T3StateMonitor: ObservableObject {
             }
         }
         return true
-    }
-
-    // MARK: - Popover Lifecycle (keeps CPU at ~0% when closed)
-
-    func setPopoverVisible(_ visible: Bool) {
-        isPopoverOpen = visible
-        if visible {
-            now = Date()
-            refreshNow()
-            updateLiveClockTimer()
-        } else {
-            liveClockTimer?.invalidate()
-            liveClockTimer = nil
-            isShowingSettings = false
-        }
-    }
-
-    private func updateLiveClockTimer() {
-        guard !isPreviewInstance else { return }
-        let hasWorking = threads.contains { $0.status == .working || !$0.activeSubagents.isEmpty }
-        if isPopoverOpen && hasWorking {
-            if liveClockTimer == nil {
-                liveClockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-                    Task { @MainActor in
-                        self?.now = Date()
-                    }
-                }
-            }
-        } else {
-            liveClockTimer?.invalidate()
-            liveClockTimer = nil
-        }
     }
 
     // MARK: - Actions
@@ -354,7 +303,6 @@ final class T3StateMonitor: ObservableObject {
         if threads != snapshot.threads {
             threads = snapshot.threads
         }
-        updateLiveClockTimer()
     }
 
     private func setupWatchers() {

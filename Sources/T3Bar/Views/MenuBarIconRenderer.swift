@@ -1,15 +1,4 @@
 import AppKit
-import SwiftUI
-
-struct MenuBarLabelView: View {
-    let state: AggregateState
-    let iconStyle: MenuBarIconStyle
-
-    var body: some View {
-        Image(nsImage: MenuBarIconRenderer.image(for: state, style: iconStyle))
-            .accessibilityLabel("T3 Code, \(state.badgeLabel)")
-    }
-}
 
 enum MenuBarIconRenderer {
     private enum Pip {

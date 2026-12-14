@@ -1,16 +1,14 @@
 import AppKit
 import Foundation
 
-if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
-   idx + 1 < CommandLine.arguments.count {
-    let outputDir = URL(fileURLWithPath: CommandLine.arguments[idx + 1], isDirectory: true)
-    let app = NSApplication.shared
-    app.setActivationPolicy(.prohibited)
+let arguments = CommandLine.arguments
+
+if let idx = arguments.firstIndex(of: "--snapshot"), idx + 1 < arguments.count {
+    NSApplication.shared.setActivationPolicy(.prohibited)
     MainActor.assumeIsolated {
-        SnapshotHarness.renderAll(to: outputDir)
+        SnapshotRenderer.renderAll(to: URL(fileURLWithPath: arguments[idx + 1], isDirectory: true))
     }
-    exit(0)
-} else if CommandLine.arguments.contains("--dump-live") {
+} else if arguments.contains("--dump-live") {
     let snap = T3DataStore().loadSnapshot()
     print("running=\(snap.isRunning) env=\(snap.environmentId ?? "nil") threads=\(snap.threads.count)")
     for t in snap.threads {
@@ -20,7 +18,13 @@ if let idx = CommandLine.arguments.firstIndex(of: "--snapshot"),
             print("    ↳ [\(s.status.rawValue)] \(s.shortModelLabel ?? "-") | \(s.title) (child=\(s.childThreadId ?? "nil"))")
         }
     }
-    exit(0)
 } else {
-    T3BarApp.main()
+    MainActor.assumeIsolated {
+        let delegate = AppDelegate()
+        let app = NSApplication.shared
+        app.delegate = delegate
+        withExtendedLifetime(delegate) {
+            app.run()
+        }
+    }
 }
