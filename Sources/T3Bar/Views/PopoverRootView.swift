@@ -14,6 +14,7 @@ struct PopoverRootView: View {
         // Fixed dimensions prevent macOS MenuBarExtra(.window) from leaving
         // oversized empty margins or collapsing across state changes.
         .frame(width: PopoverMetrics.width, height: PopoverMetrics.height)
+        .environment(\.isPopoverOpen, monitor.isPopoverOpen)
     }
 
     private var mainView: some View {

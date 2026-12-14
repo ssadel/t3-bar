@@ -12,6 +12,7 @@ final class T3StateMonitor: ObservableObject {
     @Published private(set) var serverVersion: String?
     @Published var isShowingSettings: Bool = false
     @Published var collapsedGroupIds: Set<String> = []
+    @Published private(set) var isPopoverOpen: Bool = false
     @Published var now: Date = Date()
 
     @Published var iconStyle: MenuBarIconStyle {
@@ -51,7 +52,6 @@ final class T3StateMonitor: ObservableObject {
     private var locallySeenCompletedAt: [String: Date] = [:]
     private var previousStatuses: [String: ThreadStatus] = [:]
     private var hasCompletedInitialLoad = false
-    private var isPopoverVisible = false
     private let isPreviewInstance: Bool
     private var lastFingerprint: String?
     private var lastRefreshCompletedAt: Date = .distantPast
@@ -182,7 +182,7 @@ final class T3StateMonitor: ObservableObject {
     // MARK: - Popover Lifecycle (keeps CPU at ~0% when closed)
 
     func setPopoverVisible(_ visible: Bool) {
-        isPopoverVisible = visible
+        isPopoverOpen = visible
         if visible {
             now = Date()
             refreshNow()
@@ -197,7 +197,7 @@ final class T3StateMonitor: ObservableObject {
     private func updateLiveClockTimer() {
         guard !isPreviewInstance else { return }
         let hasWorking = threads.contains { $0.status == .working || !$0.activeSubagents.isEmpty }
-        if isPopoverVisible && hasWorking {
+        if isPopoverOpen && hasWorking {
             if liveClockTimer == nil {
                 liveClockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
                     Task { @MainActor in

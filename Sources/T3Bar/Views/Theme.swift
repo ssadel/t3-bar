@@ -75,10 +75,19 @@ private struct IsSnapshotKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct IsPopoverOpenKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
     var isSnapshot: Bool {
         get { self[IsSnapshotKey.self] }
         set { self[IsSnapshotKey.self] = newValue }
+    }
+
+    var isPopoverOpen: Bool {
+        get { self[IsPopoverOpenKey.self] }
+        set { self[IsPopoverOpenKey.self] = newValue }
     }
 }
 

@@ -227,32 +227,32 @@ struct ThreadStatusIndicator: View {
     }
 }
 
-/// Smooth, constant-speed spinner that never catches up across popover open/close cycles.
+/// Phase-locked spinner synced across all rows via shared display-link time.
+/// Pauses automatically when the popover closes (0% idle CPU) and never catches up.
 private struct WorkingRing: View {
     let diameter: CGFloat
 
     @Environment(\.isSnapshot) private var isSnapshot
-    @State private var isSpinning = false
+    @Environment(\.isPopoverOpen) private var isPopoverOpen
+
+    private static let period: TimeInterval = 1.0
 
     var body: some View {
-        ZStack {
-            Circle()
-                .stroke(Tone.sky.fill.opacity(0.24), lineWidth: 1.6)
-            Circle()
-                .trim(from: 0, to: 0.3)
-                .stroke(Tone.sky.fill, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
-                .rotationEffect(.degrees(isSnapshot ? 45 : (isSpinning ? 360 : 0)))
-        }
-        .frame(width: diameter, height: diameter)
-        .onAppear {
-            guard !isSnapshot else { return }
-            isSpinning = false
-            withAnimation(.linear(duration: 1.0).repeatForever(autoreverses: false)) {
-                isSpinning = true
+        TimelineView(.animation(paused: isSnapshot || !isPopoverOpen)) { context in
+            let degrees: Double = isSnapshot
+                ? 45
+                : (context.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: Self.period) / Self.period) * 360
+
+            ZStack {
+                Circle()
+                    .stroke(Tone.sky.fill.opacity(0.24), lineWidth: 1.6)
+                Circle()
+                    .trim(from: 0, to: 0.3)
+                    .stroke(Tone.sky.fill, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    .rotationEffect(.degrees(degrees))
             }
-        }
-        .onDisappear {
-            isSpinning = false
+            .frame(width: diameter, height: diameter)
         }
     }
 }
