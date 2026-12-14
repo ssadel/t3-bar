@@ -7,21 +7,24 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private static let subagentTitleLimit = 40
 
     private let monitor: T3StateMonitor
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let menu = NSMenu()
+    private let statusItem: NSStatusItem?
+    let menu = NSMenu()
     private var renderedIcon: (state: AggregateState, style: MenuBarIconStyle)?
     private var isMenuOpen = false
     private var liveItems: [(item: NSMenuItem, subtitle: (Date) -> String)] = []
     private var liveClock: Timer?
     private var monitorChanges: AnyCancellable?
 
-    init(monitor: T3StateMonitor) {
+    init(monitor: T3StateMonitor, attachToStatusBar: Bool = true) {
         self.monitor = monitor
+        self.statusItem = attachToStatusBar
+            ? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            : nil
         super.init()
 
         menu.delegate = self
         menu.autoenablesItems = false
-        statusItem.menu = menu
+        statusItem?.menu = menu
         updateIcon()
 
         monitorChanges = monitor.objectWillChange
@@ -42,7 +45,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let state = monitor.aggregateState
         let style = monitor.iconStyle
         if let renderedIcon, renderedIcon.state == state, renderedIcon.style == style { return }
-        statusItem.button?.image = MenuBarIconRenderer.image(for: state, style: style)
+        statusItem?.button?.image = MenuBarIconRenderer.image(for: state, style: style)
         renderedIcon = (state, style)
     }
 
@@ -95,9 +98,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             ungrouped.filter { !$0.isActive }.flatMap(threadItems)
         ].filter { !$0.isEmpty }
 
-        var items = blocks.isEmpty
-            ? [.disabled("All caught up")]
-            : Array(blocks.joined(separator: [.separator()]))
+        var items: [NSMenuItem] = []
+        if blocks.isEmpty {
+            items = [.disabled("All caught up")]
+        } else {
+            for (index, block) in blocks.enumerated() {
+                if index > 0 {
+                    items.append(.separator())
+                }
+                items.append(contentsOf: block)
+            }
+        }
 
         items += [
             .separator(),

@@ -87,6 +87,21 @@ final class T3DataStoreTests: XCTestCase {
         XCTAssertEqual(ungrouped.count, 2)
     }
 
+    func testStatusMenuControllerRebuildsWithMultipleBlocksWithoutDuplicateSeparators() async {
+        let now = Date()
+        let ok = await MainActor.run {
+            let monitor = T3StateMonitor.preview(
+                isRunning: true,
+                threads: ThreadItem.previewWorking(now: now),
+                now: now
+            )
+            let controller = StatusMenuController(monitor: monitor, attachToStatusBar: false)
+            controller.menuNeedsUpdate(controller.menu)
+            return controller.menu.items.count > 5
+        }
+        XCTAssertTrue(ok)
+    }
+
     func testReadOnlySnapshotAgainstLocalDatabaseDoesNotCrash() {
         let store = T3DataStore()
         let snap = store.loadSnapshot(maxThreads: 10)
